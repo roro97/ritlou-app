@@ -20,6 +20,11 @@ export function getSharedAudioContext(): AudioContext | null {
 	return ctx;
 }
 
+/** The context a tap already created, if any. Never creates or resumes one, so it is safe outside a tap. */
+export function peekAudioContext(): AudioContext | null {
+	return ctx;
+}
+
 function getContext(): AudioContext | null {
 	return getSharedAudioContext();
 }

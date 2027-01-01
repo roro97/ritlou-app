@@ -8,20 +8,34 @@
  */
 
 import type { ResetMode } from '$lib/types';
-import { getSharedAudioContext } from './chimes';
+import { getSharedAudioContext, peekAudioContext } from './chimes';
 import { normalizePhrase, VOICE_MANIFEST } from './voice-manifest';
+
+/** How long a due phrase waits for its clip before the system voice says it instead. */
+const DUE_WAIT_MS = 2500;
+/** A request still open after this is treated as stalled, so it cannot block later loads. */
+const LOAD_TIMEOUT_MS = 8000;
+
+interface ClipLoad {
+	buffer: Promise<AudioBuffer>;
+	controller: AbortController;
+}
 
 class ResetVoiceEngine {
 	private clips = new Map<string, AudioBuffer>();
 	private currentSource: AudioBufferSourceNode | null = null;
-	private inflight: AbortController | null = null;
+	/** Loads in progress, shared by prefetch() and speak() so a clip is never requested twice. */
+	private loading = new Map<string, ClipLoad>();
+	/** Clip of the phrase being spoken; prefetch() must not abort it. */
+	private dueUrl: string | null = null;
+	/** Bumped by every prefetch(); an older queue stops when it sees a newer value. */
+	private prefetchToken = 0;
 	/** Bumped by every stop(); async work holding an older token must not play. */
 	private speechToken = 0;
 
 	stop(): void {
 		this.speechToken += 1;
-		this.inflight?.abort();
-		this.inflight = null;
+		this.dueUrl = null;
 		if (this.currentSource) {
 			try {
 				this.currentSource.stop();
@@ -43,8 +57,9 @@ class ResetVoiceEngine {
 		const url = VOICE_MANIFEST[normalizePhrase(text)];
 		const audioCtx = url ? getSharedAudioContext() : null;
 		if (url && audioCtx) {
+			this.dueUrl = url;
 			try {
-				const buffer = await this.loadClip(url, audioCtx);
+				const buffer = await this.waitForClip(url, audioCtx);
 				if (token !== this.speechToken) return;
 				if (audioCtx.state !== 'running') await audioCtx.resume();
 				if (token !== this.speechToken) return;
@@ -59,17 +74,74 @@ class ResetVoiceEngine {
 		this.speakSystem(text, mode);
 	}
 
-	private async loadClip(url: string, audioCtx: AudioContext): Promise<AudioBuffer> {
+	/**
+	 * Loads upcoming phrases one at a time, in order, so each is decoded before it is due.
+	 * Replaces the previous queue and aborts loads it no longer needs; an empty list just cancels.
+	 */
+	async prefetch(texts: string[]): Promise<void> {
+		const token = ++this.prefetchToken;
+		const urls = texts.map((text) => VOICE_MANIFEST[normalizePhrase(text)]).filter(Boolean);
+		for (const [url, { controller }] of this.loading) {
+			if (url === this.dueUrl || urls.includes(url)) continue;
+			this.loading.delete(url);
+			controller.abort();
+		}
+
+		const audioCtx = peekAudioContext();
+		if (!audioCtx) return;
+		// The phrase due now gets the connection to itself first.
+		if (this.dueUrl) await this.loading.get(this.dueUrl)?.buffer.catch(() => {});
+		for (const url of urls) {
+			if (token !== this.prefetchToken) return;
+			// A failed load is retried by the next prefetch() or by speak().
+			await this.loadClip(url, audioCtx).catch(() => {});
+		}
+	}
+
+	private async waitForClip(url: string, audioCtx: AudioContext): Promise<AudioBuffer> {
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const tooLate = new Promise<never>((_, reject) => {
+			timer = setTimeout(() => reject(new Error(`Timed out waiting for ${url}`)), DUE_WAIT_MS);
+		});
+		try {
+			return await Promise.race([this.loadClip(url, audioCtx), tooLate]);
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	private loadClip(url: string, audioCtx: AudioContext): Promise<AudioBuffer> {
 		const cached = this.clips.get(url);
-		if (cached) return cached;
+		if (cached) return Promise.resolve(cached);
+		const pending = this.loading.get(url);
+		if (pending) return pending.buffer;
 
 		const controller = new AbortController();
-		this.inflight = controller;
-		const res = await fetch(url, { signal: controller.signal });
-		if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-		const buffer = await audioCtx.decodeAudioData(await res.arrayBuffer());
-		this.clips.set(url, buffer);
-		return buffer;
+		const load: ClipLoad = {
+			controller,
+			buffer: this.fetchClip(url, audioCtx, controller).finally(() => {
+				if (this.loading.get(url) === load) this.loading.delete(url);
+			})
+		};
+		this.loading.set(url, load);
+		return load.buffer;
+	}
+
+	private async fetchClip(
+		url: string,
+		audioCtx: AudioContext,
+		controller: AbortController
+	): Promise<AudioBuffer> {
+		const timer = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
+		try {
+			const res = await fetch(url, { signal: controller.signal });
+			if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+			const buffer = await audioCtx.decodeAudioData(await res.arrayBuffer());
+			this.clips.set(url, buffer);
+			return buffer;
+		} finally {
+			clearTimeout(timer);
+		}
 	}
 
 	private playBuffer(buffer: AudioBuffer, audioCtx: AudioContext, mode: ResetMode): void {
