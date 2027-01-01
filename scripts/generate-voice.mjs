@@ -16,7 +16,12 @@ import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { normalizePhrase } from '../src/lib/audio/normalize-phrase.ts';
 import { EXERCISES } from '../src/lib/data/exercises.ts';
-import { MEDITATION_SEGMENTS } from '../src/lib/data/meditation.ts';
+import {
+	MEDITATION_ONE_MIN_CLOSINGS,
+	MEDITATION_OPENINGS,
+	MEDITATION_REFLECTIONS,
+	MEDITATION_SEGMENTS
+} from '../src/lib/data/meditation.ts';
 import { YOGA_POSES } from '../src/lib/data/yoga-poses.ts';
 
 const VOICE = 'bf_emma';
@@ -60,6 +65,23 @@ for (const { name } of EXERCISES) add(`Rest. Next: ${name}`, SPEED.announcement)
 for (const segment of MEDITATION_SEGMENTS) {
 	for (const cue of segment.cues) add(cue.text, SPEED.meditation);
 }
+for (const opening of MEDITATION_OPENINGS) {
+	for (const cue of opening.cues) add(cue.text, SPEED.meditation);
+}
+for (const reflection of MEDITATION_REFLECTIONS) {
+	add(reflection.text, SPEED.meditation);
+}
+for (const closing of MEDITATION_ONE_MIN_CLOSINGS) {
+	add(closing.text, SPEED.meditation);
+}
+add(
+	'Take three slow double-inhales through the nose, and sigh out softly through the mouth.',
+	SPEED.meditation
+);
+add(
+	'Bring to mind one quiet thing you are grateful for today, and let it rest in your chest.',
+	SPEED.meditation
+);
 
 /** Encodes via a temp file so an interrupted run never leaves a truncated clip behind. */
 async function encodeMp3(samples, outPath) {

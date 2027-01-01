@@ -7,21 +7,24 @@
 	} = $props();
 
 	const next = [1, 2, 3, 0] as const;
-	const parts: BodyPart[] = ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'];
+	const parts: BodyPart[] = ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'];
 	const views: BodyPart[][] = [
 		['shoulders', 'chest', 'arms', 'core', 'legs'],
-		['shoulders', 'back', 'arms', 'legs']
+		['shoulders', 'back', 'arms', 'glutes', 'legs']
 	];
 
 	// Paired limbs are drawn once on the left and reflected about the spine.
 	const shapes: Record<BodyPart, string> = {
 		shoulders: 'M-10 39L-29 46Q-43 50 -42 70L-29 67Q-27 52 -10 39Z',
 		chest: 'M-25 65Q-22 52 0 48Q22 52 25 65L21 85Q0 94 -21 85Z',
-		back: 'M-25 65Q-22 52 0 44Q22 52 25 65L17 108L21 133L0 143L-21 133L-17 108Z',
+		back: 'M-25 65Q-22 52 0 44Q22 52 25 65L17 108L20 122Q0 117 -20 122L-17 108Z',
 		arms: 'M-42 75L-30 72L-35 105L-48 151Q-50 158 -56 155Q-60 153 -56 142L-49 105Z',
 		core: 'M-20 91Q0 99 20 91L17 108L21 133L0 143L-21 133L-17 108Z',
+		glutes: 'M-21 127Q0 122 21 127Q30 156 3 154L0 149L-3 154Q-30 156 -21 127Z',
 		legs: 'M-22 139L-2 149L-6 204L-10 262L-12 274H-30Q-33 272 -27 267L-21 261Q-28 228 -23 205Q-31 163 -22 139Z'
 	};
+
+	const rearLeg = 'M-24 154Q-16 161 -3 159L-6 204L-10 262L-12 274H-30Q-33 272 -27 267L-21 261Q-28 228 -23 205Q-28 176 -24 154Z';
 
 	function cycle(part: BodyPart) {
 		onchange(part, next[weights[part]]);
@@ -44,14 +47,14 @@
 								if (!event.repeat) cycle(part);
 							}
 						}}>
-						<path d={shapes[part]} />
+						<path d={i && part === 'legs' ? rearLeg : shapes[part]} />
 						{#if part === 'shoulders' || part === 'arms' || part === 'legs'}
-							<path d={shapes[part]} transform="scale(-1 1)" />
+							<path d={i && part === 'legs' ? rearLeg : shapes[part]} transform="scale(-1 1)" />
 						{/if}
 					</g>
 				{/each}
 				{#if i}
-					<path class={['spine', weights.back > 0 && 'on', weights.back >= 2 && 'strong']} d="M0 56V121" />
+					<path class={['spine', weights.back > 0 && 'on', weights.back >= 2 && 'strong']} d="M0 56V116" />
 				{/if}
 			</g>
 		{/each}
@@ -136,10 +139,12 @@
 	}
 	.controls {
 		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
+		grid-template-columns: repeat(12, minmax(0, 1fr));
 		gap: 6px;
 	}
+	.pill:nth-child(-n+3) { grid-column: span 4; }
 	.pill {
+		grid-column: span 3;
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
@@ -182,7 +187,7 @@
 	.meter i.on {
 		background: var(--accent);
 	}
-	@media (max-width: 379px) {
+	@media (max-width: 520px) {
 		.pill {
 			flex-direction: column;
 			justify-content: center;

@@ -1,12 +1,19 @@
-export type ResetMode = 'workout' | 'yoga' | 'meditation';
+export type ResetMode = 'workout' | 'stretch' | 'yoga' | 'meditation';
 
-export type DurationMinutes = 10 | 15 | 25 | 45 | 60 | 90;
+export type DurationMinutes = 2 | 4 | 5 | 10 | 15 | 20 | 25 | 40 | 45 | 60 | 90;
 
-export const DURATION_OPTIONS: DurationMinutes[] = [10, 15, 25, 45, 60, 90];
+export const MODE_DURATIONS: Record<ResetMode, DurationMinutes[]> = {
+	workout: [10, 15, 25, 45, 60],
+	stretch: [2, 4, 10, 20],
+	yoga: [10, 15, 25, 45, 60],
+	meditation: [5, 10, 20, 40]
+};
+
+export const DURATION_OPTIONS: DurationMinutes[] = [10, 15, 25, 45, 60];
 
 export type IntensityLevel = 1 | 2 | 3 | 4; // 1=Gentle, 2=Moderate, 3=Hard, 4=All-Out
 
-export type BodyPart = 'shoulders' | 'chest' | 'back' | 'arms' | 'core' | 'legs';
+export type BodyPart = 'shoulders' | 'chest' | 'back' | 'arms' | 'core' | 'glutes' | 'legs';
 
 export type BodyPartWeights = Record<BodyPart, 0 | 1 | 2 | 3>;
 
@@ -21,26 +28,28 @@ export type EquipmentId =
 
 export type YogaStyle = 'dynamic' | 'balanced' | 'iyengar' | 'restorative';
 
-export type YogaFocus =
-	| 'spine'
-	| 'hips'
-	| 'strength'
-	| 'shoulders'
-	| 'inversions';
+export type YogaFocus = 'spine' | 'hips' | 'strength' | 'shoulders' | 'inversions';
 
-export type MeditationStyle =
-	| 'breath'
-	| 'body_scan'
-	| 'open_awareness'
-	| 'loving_kindness';
+export type MeditationStyle = 'breath' | 'body_scan' | 'open_awareness' | 'loving_kindness';
 
 export type GuidanceLevel = 'guided' | 'minimal' | 'silent';
+
+export type RitualId =
+	| 'plank_finisher'
+	| 'burpee_finisher'
+	| 'wall_sit_finisher'
+	| 'end_inversion'
+	| 'long_savasana'
+	| 'deep_pigeon'
+	| 'spine_decompress'
+	| 'three_sighs'
+	| 'gratitude_close';
 
 export interface ResetSettings {
 	mode: ResetMode;
 	duration: DurationMinutes;
 	intensity: IntensityLevel;
-	// Workout-specific
+	// Workout & Stretch body focus
 	bodyParts: BodyPartWeights;
 	equipment: EquipmentId[];
 	// Yoga-specific
@@ -52,6 +61,9 @@ export interface ResetSettings {
 	guidance: GuidanceLevel;
 	voiceEnabled: boolean;
 	soundEnabled: boolean;
+	ambientEnabled: boolean;
+	/** Optional personal rituals (all off by default) */
+	rituals: RitualId[];
 }
 
 export type ExercisePhase = 'warmup' | 'main' | 'core' | 'cooldown';
@@ -84,9 +96,9 @@ export interface CuratedWorkout {
 	equipment: EquipmentId[];
 	bodyParts: BodyPart[];
 	description: string;
-	/** One back-to-back pass of fixed 30s intervals instead of circuit rounds. */
-	continuous?: boolean;
 	exerciseIds: string[];
+	/** Run steps back to back at 30 s each, with no warmup/cooldown or rests. */
+	continuous?: boolean;
 }
 
 export type YogaPhase =
@@ -155,7 +167,7 @@ export interface SessionStep {
 	cues: string[];
 	breathing?: string;
 	propNote?: string;
-	spokenCues?: { offsetSec: number; text: string }[];
+	spokenCues?: { offsetSec: number; text: string; bell?: boolean }[];
 	isRest?: boolean;
 }
 

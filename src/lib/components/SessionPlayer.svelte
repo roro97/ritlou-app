@@ -1,12 +1,17 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import type { CompletedReset, GeneratedSession } from '$lib/types';
+	import type { CompletedReset, DurationMinutes, GeneratedSession } from '$lib/types';
 	import { getStepIllustration } from '$lib/svgs';
 	import {
+		isAudioUnlocked,
 		playCountdownTick,
+		playGentleIntervalBell,
 		playRestCue,
 		playSingingBowl,
-		playStepTransition
+		playStepTransition,
+		startAmbientDrone,
+		stopAmbientDrone,
+		unlockAudio
 	} from '$lib/audio/chimes';
 	import { voiceEngine } from '$lib/audio/tts';
 	import InfoModal from './InfoModal.svelte';
@@ -15,16 +20,20 @@
 		session,
 		voiceEnabled = true,
 		soundEnabled = true,
+		ambientEnabled = true,
 		ontoggleVoice,
 		ontoggleSound,
+		onstretchAfter,
 		onfinish,
 		onexit
 	}: {
 		session: GeneratedSession;
 		voiceEnabled?: boolean;
 		soundEnabled?: boolean;
+		ambientEnabled?: boolean;
 		ontoggleVoice?: () => void;
 		ontoggleSound?: () => void;
+		onstretchAfter?: (minutes: DurationMinutes) => void;
 		onfinish: (completed: CompletedReset) => void;
 		onexit: () => void;
 	} = $props();
@@ -39,6 +48,7 @@
 	let infoOpen = $state(false);
 	let elapsedTotalSec = $state(0);
 	let completedStepsCount = $state(0);
+	let audioNeedsUnlock = $state(false);
 	let firedCueIndices = new Set<number>();
 
 	let wakeLock: { release: () => Promise<void> } | null = null;
@@ -46,16 +56,35 @@
 
 	let currentStep = $derived(session.steps[stepIndex] ?? null);
 	let nextStep = $derived(session.steps[stepIndex + 1] ?? null);
+
+	/**
+	 * While waiting (countdown or rest), display the UPCOMING exercise's full
+	 * title, side banner, and colorful illustration so you can get into position.
+	 */
+	let displayStep = $derived(
+		stage === 'countdown'
+			? (session.steps[0] ?? null)
+			: stage === 'rest'
+				? (nextStep ?? currentStep)
+				: currentStep
+	);
+
 	let illustration = $derived(
-		currentStep ? getStepIllustration(currentStep.svgId) : { markup: '', viewBox: '0 0 200 160' }
+		displayStep ? getStepIllustration(displayStep.svgId) : { markup: '', viewBox: '0 0 200 160' }
 	);
 
 	let stepTotalSec = $derived(
-		!currentStep ? 1 : stage === 'rest' ? Math.max(1, currentStep.restAfterSec) : Math.max(1, currentStep.durationSec)
+		!currentStep
+			? 1
+			: stage === 'rest'
+				? Math.max(1, currentStep.restAfterSec)
+				: Math.max(1, currentStep.durationSec)
 	);
 	let stepProgress = $derived(Math.min(1, Math.max(0, 1 - remainingSec / stepTotalSec)));
 	let overallProgress = $derived(
-		session.steps.length > 0 ? (stepIndex + (stage === 'done' ? 1 : stepProgress)) / session.steps.length : 0
+		session.steps.length > 0
+			? (stepIndex + (stage === 'done' ? 1 : stepProgress)) / session.steps.length
+			: 0
 	);
 
 	function formatTime(sec: number): string {
@@ -63,6 +92,21 @@
 		const mins = Math.floor(s / 60);
 		const rem = s % 60;
 		return `${mins}:${rem.toString().padStart(2, '0')}`;
+	}
+
+	function syncAmbient() {
+		if (session.mode !== 'meditation') return;
+		if (soundEnabled && ambientEnabled && !paused && stage !== 'done') {
+			startAmbientDrone();
+		} else {
+			stopAmbientDrone(2.5);
+		}
+	}
+
+	function handleEnableAudio() {
+		unlockAudio();
+		audioNeedsUnlock = !isAudioUnlocked();
+		syncAmbient();
 	}
 
 	async function requestWakeLock() {
@@ -86,13 +130,23 @@
 	}
 
 	function handleToggleVoice() {
+		unlockAudio();
 		if (voiceEnabled) voiceEngine.stop();
 		ontoggleVoice?.();
 	}
 
 	function handleToggleSound() {
+		unlockAudio();
 		ontoggleSound?.();
+		if (soundEnabled && session.mode === 'meditation') {
+			stopAmbientDrone(1.2);
+		}
 	}
+
+	$effect(() => {
+		void [soundEnabled, ambientEnabled, paused, stage];
+		syncAmbient();
+	});
 
 	function handleKeydown(e: KeyboardEvent) {
 		if (infoOpen || stage === 'done') return;
@@ -121,14 +175,17 @@
 		if (soundEnabled) {
 			if (session.mode === 'workout') {
 				playStepTransition();
+			} else if (session.mode === 'meditation') {
+				// Step 0 opens with the warm singing bowl; subsequent steps fire their own
+				// gentle interval bell via spokenCues[i].bell so we never double-ring.
+				if (stepIndex === 0) playSingingBowl(4.2);
 			} else {
-				playSingingBowl(session.mode === 'meditation' ? 3.8 : 2.6);
+				playSingingBowl(2.4);
 			}
 		}
 
 		if (voiceEnabled) {
 			if (session.mode === 'meditation') {
-				// Speak any immediate offset 0 cue
 				checkMeditationCues(0);
 			} else {
 				const sideText =
@@ -140,11 +197,16 @@
 
 	function checkMeditationCues(elapsedInStep: number) {
 		const step = session.steps[stepIndex];
-		if (!step?.spokenCues || !voiceEnabled) return;
+		if (!step?.spokenCues) return;
 		step.spokenCues.forEach((cue, idx) => {
 			if (!firedCueIndices.has(idx) && elapsedInStep >= cue.offsetSec) {
 				firedCueIndices.add(idx);
-				voiceEngine.speak(cue.text, session.mode);
+				if (cue.bell && soundEnabled) {
+					playGentleIntervalBell();
+				}
+				if (voiceEnabled && cue.text.trim()) {
+					voiceEngine.speak(cue.text, session.mode);
+				}
 			}
 		});
 	}
@@ -163,8 +225,9 @@
 	function finishSession() {
 		stage = 'done';
 		voiceEngine.stop();
+		stopAmbientDrone(5);
 		if (soundEnabled) {
-			playSingingBowl(4.2);
+			playSingingBowl(4.4);
 		}
 		releaseWakeLock();
 
@@ -185,6 +248,7 @@
 	}
 
 	function handlePrev() {
+		unlockAudio();
 		voiceEngine.stop();
 		if (stage === 'rest') {
 			enterStep(stepIndex);
@@ -198,6 +262,7 @@
 	}
 
 	function handleNext() {
+		unlockAudio();
 		voiceEngine.stop();
 		if (stage === 'countdown') {
 			enterStep(0);
@@ -208,6 +273,7 @@
 	}
 
 	function togglePause() {
+		unlockAudio();
 		paused = !paused;
 		if (paused) voiceEngine.stop();
 	}
@@ -268,15 +334,26 @@
 
 	onMount(() => {
 		requestWakeLock();
-		if (soundEnabled) {
+		audioNeedsUnlock = (soundEnabled || voiceEnabled) && !isAudioUnlocked();
+		if (soundEnabled && session.mode !== 'meditation') {
 			playCountdownTick(false);
 		}
+		syncAmbient();
+
+		const onVis = () => {
+			if (document.visibilityState === 'visible') {
+				audioNeedsUnlock = (soundEnabled || voiceEnabled) && !isAudioUnlocked();
+			}
+		};
+		document.addEventListener('visibilitychange', onVis);
 		timerId = setInterval(tick, 1000);
+		return () => document.removeEventListener('visibilitychange', onVis);
 	});
 
 	onDestroy(() => {
 		if (timerId) clearInterval(timerId);
 		voiceEngine.stop();
+		stopAmbientDrone(0.6);
 		releaseWakeLock();
 	});
 </script>
@@ -298,10 +375,6 @@
 				<span>COMPLETE</span>
 			{:else}
 				<span>{stepIndex + 1} / {session.steps.length}</span>
-				{#if currentStep?.phase}
-					<span class="dot">·</span>
-					<span>{currentStep.phase.replace('_', ' ')}</span>
-				{/if}
 			{/if}
 		</div>
 		<div class="mute-group">
@@ -313,7 +386,17 @@
 				aria-label={voiceEnabled ? 'Mute voice' : 'Unmute voice'}
 				title={voiceEnabled ? 'Voice on' : 'Voice muted'}
 			>
-				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<svg
+					viewBox="0 0 24 24"
+					width="18"
+					height="18"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.8"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
 					<path d="M12 4a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V7a3 3 0 0 0-3-3Z" />
 					<path d="M6 11a6 6 0 0 0 12 0" />
 					<line x1="12" y1="17" x2="12" y2="20" />
@@ -330,7 +413,17 @@
 				aria-label={soundEnabled ? 'Mute signals' : 'Unmute signals'}
 				title={soundEnabled ? 'Signals on' : 'Signals muted'}
 			>
-				<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<svg
+					viewBox="0 0 24 24"
+					width="18"
+					height="18"
+					fill="none"
+					stroke="currentColor"
+					stroke-width="1.8"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+					aria-hidden="true"
+				>
 					<path d="M6 16h12l-1.5-2.5V10a4.5 4.5 0 0 0-9 0v3.5L6 16Z" />
 					<path d="M10 19a2 2 0 0 0 4 0" />
 					{#if !soundEnabled}
@@ -341,19 +434,17 @@
 		</div>
 	</header>
 
+	{#if audioNeedsUnlock && stage !== 'done'}
+		<button type="button" class="audio-unlock-banner" onclick={handleEnableAudio}>
+			Tap to enable sound on iPhone
+		</button>
+	{/if}
+
 	<main class="stage">
-		{#if stage === 'countdown'}
-			<div class="countdown-view">
-				<div class="countdown-num">{countdownNum}</div>
-				<div class="countdown-title">{session.title}</div>
-				{#if session.steps[0]}
-					<div class="countdown-next">First: {session.steps[0].title}</div>
-				{/if}
-			</div>
-		{:else if stage === 'done'}
+		{#if stage === 'done'}
 			<div class="done-view">
 				<div class="done-mark">✓</div>
-				<h1 class="done-title">Reset complete</h1>
+				<h1 class="done-title">Complete</h1>
 				<p class="done-sub">{session.title}</p>
 				<div class="done-stats">
 					<div>
@@ -365,28 +456,45 @@
 						<span class="stat-l">Steps</span>
 					</div>
 				</div>
+
+				{#if session.mode === 'workout' && onstretchAfter}
+					<div class="stretch-suggest">
+						<div class="stretch-suggest-title">Stretch what you just worked</div>
+						<div class="stretch-pills">
+							{#each [2, 4, 10] as DurationMinutes[] as mins}
+								<button
+									type="button"
+									class="stretch-pill"
+									onclick={() => onstretchAfter(mins)}
+								>
+									{mins} min
+								</button>
+							{/each}
+						</div>
+					</div>
+				{/if}
+
 				<button type="button" class="primary-btn" onclick={onexit}>Done</button>
 			</div>
-		{:else if currentStep}
+		{:else if displayStep}
 			<div class="active-view">
 				<div class="title-block">
-					{#if stage === 'rest'}
-						<div class="rest-pill">REST</div>
-						<h1 class="step-title">Next: {nextStep?.title ?? 'Finish'}</h1>
-					{:else}
-						<h1 class="step-title">{currentStep.title}</h1>
-						{#if currentStep.subtitle || (currentStep.side && currentStep.side !== 'both')}
-							<div class="step-sub">
-								{#if currentStep.subtitle}{currentStep.subtitle}{/if}
-								{#if currentStep.side && currentStep.side !== 'both'}
-									{#if currentStep.subtitle} · {/if}{currentStep.side.toUpperCase()} SIDE
-								{/if}
-							</div>
-						{/if}
+					{#if stage === 'countdown'}
+						<div class="state-pill">STARTING IN {countdownNum}</div>
+					{:else if stage === 'rest'}
+						<div class="state-pill">REST · UP NEXT</div>
+					{/if}
+
+					<h1 class="step-title">{displayStep.title}</h1>
+
+					{#if displayStep.side && displayStep.side !== 'both'}
+						<div class="side-banner" aria-live="polite">
+							{displayStep.side === 'left' ? '← LEFT SIDE' : 'RIGHT SIDE →'}
+						</div>
 					{/if}
 				</div>
 
-				<div class={['art-box', stage === 'rest' && 'rest-dim']}>
+				<div class="art-box">
 					<button
 						type="button"
 						class="card-info-btn"
@@ -398,7 +506,7 @@
 					<svg
 						viewBox={illustration.viewBox}
 						class="art-svg"
-						aria-label={currentStep.title}
+						aria-label={displayStep.title}
 						role="img"
 					>
 						{@html illustration.markup}
@@ -406,15 +514,18 @@
 				</div>
 
 				<div class="timer-block">
-					<div class="timer-digits">{formatTime(remainingSec)}</div>
+					<div class={['timer-digits', stage === 'countdown' && 'accent-digits']}>
+						{stage === 'countdown' ? countdownNum : formatTime(remainingSec)}
+					</div>
 					<div class="step-bar">
-						<div class="step-bar-fill" style="width: {Math.round(stepProgress * 100)}%"></div>
+						<div
+							class="step-bar-fill"
+							style="width: {stage === 'countdown'
+								? Math.round(((4 - countdownNum) / 3) * 100)
+								: Math.round(stepProgress * 100)}%"
+						></div>
 					</div>
 				</div>
-
-				{#if nextStep && stage !== 'rest'}
-					<div class="next-line">Next: {nextStep.title}</div>
-				{/if}
 			</div>
 		{/if}
 	</main>
@@ -438,19 +549,14 @@
 			>
 				{paused ? 'Resume' : 'Pause'}
 			</button>
-			<button
-				type="button"
-				class="ctrl-btn"
-				onclick={handleNext}
-				aria-label="Next step"
-			>
+			<button type="button" class="ctrl-btn" onclick={handleNext} aria-label="Next step">
 				→
 			</button>
 		</footer>
 	{/if}
 </div>
 
-<InfoModal step={currentStep} open={infoOpen} onclose={() => (infoOpen = false)} />
+<InfoModal step={displayStep} open={infoOpen} onclose={() => (infoOpen = false)} />
 
 <style>
 	.player {
@@ -473,7 +579,7 @@
 	}
 	.progress-fill {
 		height: 100%;
-		background: var(--accent, #df5f3a);
+		background: var(--accent, #c94d29);
 		border-radius: 0 999px 999px 0;
 		transition: width 300ms linear;
 	}
@@ -481,7 +587,7 @@
 		display: grid;
 		grid-template-columns: 92px 1fr 92px;
 		align-items: center;
-		padding: 18px 0 8px;
+		padding: 16px 0 6px;
 	}
 	.player-head > :first-child {
 		justify-self: start;
@@ -498,10 +604,10 @@
 		width: 42px;
 		height: 42px;
 		border-radius: var(--radius-pill, 999px);
-		border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.78));
-		background: var(--glass-bg, rgba(255, 255, 255, 0.6));
-		backdrop-filter: var(--glass-blur, blur(22px) saturate(180%));
-		-webkit-backdrop-filter: var(--glass-blur, blur(22px) saturate(180%));
+		border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.85));
+		background: var(--glass-bg, rgba(255, 255, 255, 0.66));
+		backdrop-filter: var(--glass-blur, blur(16px) saturate(140%));
+		-webkit-backdrop-filter: var(--glass-blur, blur(16px) saturate(140%));
 		box-shadow: var(--glass-shadow), var(--glass-inset);
 		display: flex;
 		align-items: center;
@@ -509,116 +615,98 @@
 		font-size: 0.95rem;
 		font-weight: 500;
 		color: var(--fg);
-		transition: transform 140ms ease, background-color 140ms ease, color 140ms ease;
+		transition: transform var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease);
 	}
 	.icon-btn:active {
-		transform: scale(0.94);
+		transform: scale(0.95);
 	}
 	.icon-btn:hover {
-		background: var(--glass-bg-strong, rgba(255, 255, 255, 0.8));
+		background: var(--glass-bg-strong, rgba(255, 255, 255, 0.88));
 	}
 	.mute-btn.muted {
-		background: var(--accent, #df5f3a);
+		background: var(--accent, #c94d29);
 		border-color: transparent;
 		color: #ffffff;
 	}
-	.mute-btn.muted:hover {
-		background: var(--accent, #df5f3a);
-		opacity: 0.9;
-	}
 	.step-meta {
-		font-size: 0.72rem;
+		font-size: 0.78rem;
 		font-weight: 600;
-		letter-spacing: 0.08em;
+		letter-spacing: 0.06em;
 		text-transform: uppercase;
 		color: var(--muted);
-		display: flex;
-		align-items: center;
-		gap: 6px;
-		padding: 6px 12px;
+		font-variant-numeric: tabular-nums;
+	}
+	.audio-unlock-banner {
+		margin: 4px auto 0;
+		padding: 7px 14px;
 		border-radius: var(--radius-pill, 999px);
-		background: var(--glass-bg, rgba(255, 255, 255, 0.54));
-		border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.75));
+		background: var(--accent, #c94d29);
+		color: #ffffff;
+		font-size: 0.8rem;
+		font-weight: 600;
+		box-shadow: var(--glass-shadow);
 	}
 	.stage {
 		flex: 1;
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
-		padding: 12px 0;
-	}
-	.countdown-view {
-		text-align: center;
-	}
-	.countdown-num {
-		font-size: 6.25rem;
-		font-weight: 300;
-		letter-spacing: -0.05em;
-		line-height: 1;
-		margin-bottom: 20px;
-		color: var(--accent, #df5f3a);
-	}
-	.countdown-title {
-		font-size: 1.25rem;
-		font-weight: 600;
-		margin-bottom: 6px;
-	}
-	.countdown-next {
-		font-size: 0.9rem;
-		color: var(--muted);
+		padding: 8px 0;
 	}
 	.active-view {
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 18px;
+		gap: 16px;
 	}
 	.title-block {
 		text-align: center;
-		min-height: 58px;
 		display: flex;
 		flex-direction: column;
 		justify-content: center;
 		align-items: center;
+		gap: 8px;
+		min-height: 76px;
 	}
-	.rest-pill {
-		font-size: 0.7rem;
-		font-weight: 600;
+	.state-pill {
+		font-size: 0.78rem;
+		font-weight: 700;
 		letter-spacing: 0.1em;
-		background: var(--accent, #df5f3a);
+		background: var(--accent, #c94d29);
 		color: #ffffff;
-		padding: 4px 12px;
+		padding: 4px 14px;
 		border-radius: var(--radius-pill, 999px);
-		margin-bottom: 6px;
 	}
 	.step-title {
 		margin: 0;
-		font-size: 1.45rem;
-		font-weight: 600;
-		letter-spacing: -0.025em;
-		line-height: 1.2;
+		font-size: clamp(1.75rem, 6.2vw, 2.25rem);
+		font-weight: 700;
+		letter-spacing: -0.03em;
+		line-height: 1.12;
+		color: var(--fg);
 	}
-	.step-sub {
-		margin-top: 4px;
-		font-size: 0.85rem;
-		color: var(--muted);
+	.side-banner {
+		font-size: 0.95rem;
+		font-weight: 700;
+		letter-spacing: 0.08em;
+		padding: 6px 18px;
+		border-radius: var(--radius-pill, 999px);
+		background: var(--accent, #c94d29);
+		color: #ffffff;
 	}
 	.art-box {
 		position: relative;
 		width: 100%;
-		max-width: 320px;
-		height: 256px;
-		border-radius: 28px;
-		border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.82));
-		background: var(--glass-bg-strong, rgba(255, 255, 255, 0.78));
-		backdrop-filter: var(--glass-blur, blur(22px) saturate(180%));
-		-webkit-backdrop-filter: var(--glass-blur, blur(22px) saturate(180%));
+		max-width: 336px;
+		height: 268px;
+		border-radius: 24px;
+		border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.85));
+		background: var(--glass-bg-strong, rgba(255, 255, 255, 0.88));
 		box-shadow: var(--glass-shadow), var(--glass-inset);
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		padding: 14px;
-		transition: opacity 200ms ease;
+		padding: 12px;
 	}
 	.card-info-btn {
 		position: absolute;
@@ -628,8 +716,8 @@
 		height: 32px;
 		border-radius: var(--radius-pill, 999px);
 		border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.85));
-		background: var(--glass-bg-strong, rgba(255, 255, 255, 0.82));
-		box-shadow: 0 2px 8px rgba(34, 32, 38, 0.08);
+		background: var(--glass-bg-strong, rgba(255, 255, 255, 0.88));
+		box-shadow: var(--hairline);
 		color: var(--fg);
 		font-size: 0.82rem;
 		font-weight: 600;
@@ -637,15 +725,11 @@
 		align-items: center;
 		justify-content: center;
 		z-index: 2;
-		transition: transform 140ms ease, background-color 140ms ease, color 140ms ease;
 	}
 	.card-info-btn:hover {
-		background: var(--accent, #df5f3a);
+		background: var(--accent, #c94d29);
 		border-color: transparent;
 		color: #ffffff;
-	}
-	.art-box.rest-dim {
-		opacity: 0.45;
 	}
 	.art-svg {
 		width: 100%;
@@ -658,51 +742,49 @@
 		text-align: center;
 	}
 	.timer-digits {
-		font-size: 3.6rem;
+		font-size: clamp(3.8rem, 14vw, 4.75rem);
 		font-weight: 300;
 		letter-spacing: -0.04em;
 		font-variant-numeric: tabular-nums;
-		line-height: 1.05;
+		line-height: 1;
 		margin-bottom: 12px;
+		color: var(--fg);
+	}
+	.timer-digits.accent-digits {
+		color: var(--accent, #c94d29);
+		font-weight: 500;
 	}
 	.step-bar {
 		width: 100%;
 		height: 6px;
 		border-radius: var(--radius-pill, 999px);
-		background: rgba(34, 32, 38, 0.08);
+		background: var(--glass-track, rgba(24, 22, 26, 0.06));
 		overflow: hidden;
 	}
 	.step-bar-fill {
 		height: 100%;
 		border-radius: var(--radius-pill, 999px);
-		background: var(--accent, #df5f3a);
+		background: var(--accent, #c94d29);
 		transition: width 250ms linear;
-	}
-	.next-line {
-		font-size: 0.84rem;
-		color: var(--muted);
-		text-align: center;
 	}
 	.controls {
 		display: grid;
 		grid-template-columns: 64px 1fr 64px;
 		gap: 10px;
-		margin-top: 16px;
+		margin-top: 12px;
 	}
 	.ctrl-btn {
 		height: 56px;
 		border-radius: var(--radius-pill, 999px);
-		border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.78));
-		background: var(--glass-bg, rgba(255, 255, 255, 0.6));
-		backdrop-filter: var(--glass-blur, blur(22px) saturate(180%));
-		-webkit-backdrop-filter: var(--glass-blur, blur(22px) saturate(180%));
+		border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.85));
+		background: var(--glass-bg, rgba(255, 255, 255, 0.66));
 		box-shadow: var(--glass-shadow), var(--glass-inset);
 		font-size: 1.15rem;
 		font-weight: 500;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		transition: transform 140ms ease, opacity 140ms ease;
+		transition: transform var(--dur-fast) var(--ease), opacity var(--dur-fast) var(--ease);
 	}
 	.ctrl-btn:active:not(:disabled) {
 		transform: scale(0.96);
@@ -712,12 +794,11 @@
 		cursor: not-allowed;
 	}
 	.ctrl-btn.primary {
-		background: var(--accent, #df5f3a);
+		background: var(--accent, #c94d29);
 		border-color: transparent;
 		color: #ffffff;
-		font-size: 0.96rem;
+		font-size: 1rem;
 		font-weight: 600;
-		letter-spacing: 0.01em;
 		box-shadow: var(--glass-shadow);
 	}
 	.done-view {
@@ -728,26 +809,25 @@
 		gap: 14px;
 	}
 	.done-mark {
-		width: 68px;
-		height: 68px;
+		width: 64px;
+		height: 64px;
 		border-radius: var(--radius-pill, 999px);
-		background: var(--accent, #df5f3a);
+		background: var(--accent, #c94d29);
 		color: #ffffff;
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		font-size: 1.75rem;
+		font-size: 1.6rem;
 		box-shadow: var(--glass-shadow);
-		margin-bottom: 4px;
 	}
 	.done-title {
 		margin: 0;
-		font-size: 1.6rem;
-		font-weight: 600;
+		font-size: 1.75rem;
+		font-weight: 700;
 		letter-spacing: -0.025em;
 	}
 	.done-sub {
-		margin: 0 0 8px;
+		margin: 0;
 		color: var(--muted);
 		font-size: 0.95rem;
 	}
@@ -755,22 +835,20 @@
 		width: 100%;
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		border-radius: 22px;
-		border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.78));
-		background: var(--glass-bg, rgba(255, 255, 255, 0.62));
-		backdrop-filter: var(--glass-blur, blur(22px) saturate(180%));
+		border-radius: var(--radius-card, 20px);
+		border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.85));
+		background: var(--glass-bg, rgba(255, 255, 255, 0.66));
 		box-shadow: var(--glass-shadow), var(--glass-inset);
-		margin-bottom: 14px;
 		overflow: hidden;
 	}
 	.done-stats > div {
-		padding: 16px;
+		padding: 14px;
 		display: flex;
 		flex-direction: column;
 		gap: 2px;
 	}
 	.done-stats > div:first-child {
-		border-right: 1px solid var(--glass-border-subtle, rgba(34, 32, 38, 0.08));
+		border-right: 1px solid var(--glass-border-subtle, rgba(24, 22, 26, 0.07));
 	}
 	.stat-v {
 		font-size: 1.35rem;
@@ -781,5 +859,39 @@
 		text-transform: uppercase;
 		letter-spacing: 0.08em;
 		color: var(--muted);
+	}
+	.stretch-suggest {
+		width: 100%;
+		padding: 14px;
+		border-radius: var(--radius-card, 20px);
+		border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.85));
+		background: var(--glass-bg-strong, rgba(255, 255, 255, 0.84));
+		box-shadow: var(--glass-shadow), var(--glass-inset);
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+	}
+	.stretch-suggest-title {
+		font-size: 0.85rem;
+		font-weight: 600;
+		color: var(--fg);
+	}
+	.stretch-pills {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 8px;
+	}
+	.stretch-pill {
+		min-height: 44px;
+		border-radius: var(--radius-pill, 999px);
+		background: #2b7585;
+		color: #ffffff;
+		font-size: 0.875rem;
+		font-weight: 600;
+		box-shadow: var(--glass-shadow);
+		transition: transform var(--dur-fast) var(--ease);
+	}
+	.stretch-pill:active {
+		transform: scale(0.96);
 	}
 </style>

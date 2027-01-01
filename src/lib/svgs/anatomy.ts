@@ -253,7 +253,9 @@ export function figure(spec: FigureSpec): string {
 }
 
 function badge(y: number, label: string) {
-	return `<g transform="translate(5 ${y})"><rect width="20" height="15" rx="7.5" fill="#f8dfce"/><text x="10" y="11" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="600" fill="${INK}">${label}</text></g>`;
+	const w = Math.max(20, Math.round(label.length * 5.8 + 10));
+	const cx = w / 2;
+	return `<g transform="translate(5 ${y})"><rect width="${w}" height="15" rx="7.5" fill="#f8dfce"/><text x="${cx}" y="11" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" font-weight="600" fill="${INK}">${label}</text></g>`;
 }
 
 /**
@@ -293,6 +295,7 @@ export const PROPS = {
 		`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${INK}" stroke-width="2.4"/><circle cx="${x1}" cy="${y1}" r="7.5" fill="#3b4252" stroke="${INK}" stroke-width="1.8"/><circle cx="${x2}" cy="${y2}" r="7.5" fill="#3b4252" stroke="${INK}" stroke-width="1.8"/>`,
 	band: (d: string) =>
 		`<path d="${d}" fill="none" stroke="${INK}" stroke-width="1.75" stroke-dasharray="4 2" opacity="0.75"/>`,
-	arrow: (d: string) =>
+	arrow: (d: string, bold = false) =>
+		bold ? `<path d="${d}" fill="none" stroke="var(--accent, #c94d29)" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>` :
 		`<path d="${d}" fill="none" stroke="var(--accent, #e0633c)" stroke-width="1.75" stroke-dasharray="3 2.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>`
 };

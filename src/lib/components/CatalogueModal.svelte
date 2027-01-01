@@ -13,7 +13,7 @@
 	let durationFilter = $state<DurationMinutes | 'all'>('all');
 	let query = $state('');
 
-	const durations: (DurationMinutes | 'all')[] = ['all', 10, 15, 25, 45, 60, 90];
+	const durations: (DurationMinutes | 'all')[] = ['all', 10, 15, 25, 45, 60];
 
 	let filtered = $derived(
 		CURATED_WORKOUTS.filter((w) => {

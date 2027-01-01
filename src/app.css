@@ -88,6 +88,19 @@
 	--tint: rgba(214, 138, 84, 0.07);
 }
 
+/* Coastal teal (Stretch) */
+:root:has([data-mode='stretch']),
+[data-mode='stretch'] {
+	--accent: #2b7585;
+	--accent-strong: #1f5b68;
+	--accent-soft: rgba(43, 117, 133, 0.1);
+	--accent-glow: transparent;
+	--fig-top: #98c7cc;
+	--fig-shorts: #2d5d6b;
+	--fig-mat: #e2eae9;
+	--tint: rgba(114, 174, 178, 0.08);
+}
+
 /* Deep sage */
 :root:has([data-mode='yoga']),
 [data-mode='yoga'] {

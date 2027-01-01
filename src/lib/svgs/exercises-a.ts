@@ -358,12 +358,14 @@ const press = (up: boolean, band: boolean) => {
     propFront: band ? '' : pair(x, y),
   });
 };
+const liftArc = P.arrow('M130 84Q161 78 169 54l-10 6M169 54l4 11M70 84Q39 78 31 54l10 6M31 54l-4 11', true);
+const quarter = { head: [103, 22] as Pt, bunAngle: -124, farLeg: [[95,80],[86,108],[81,134],[72,136]] as Pt[] };
 const lateral = (up: boolean, band: boolean) =>
   front(
     up ? wide : relaxed,
     band
-      ? { propBack: P.band(up ? 'M45 38L88 139H112L155 38' : 'M83 82L88 139H112L117 82') }
-      : { propFront: up ? pair(155, 38, 90) : pair(117, 82, 65) },
+      ? { ...quarter, propFront: liftArc, propBack: P.band(up ? 'M45 38L88 139H112L155 38' : 'M83 82L88 139H112L117 82') }
+      : { ...quarter, propFront: liftArc + (up ? pair(155, 38, 90) : pair(117, 82, 65)) },
   );
 const curl = (up: boolean, kind: string) => {
   const y = up ? 43 : 82,
@@ -720,6 +722,7 @@ const pass = (back: boolean) =>
           [140, 58],
         ],
     {
+      farLeg: [[97,80],[88,107],[79,135],[90,137]],
       farArm: back
         ? [
             [100, 38],
@@ -733,7 +736,7 @@ const pass = (back: boolean) =>
           ],
       propFront:
         P.band(back ? 'M59 57L69 69' : 'M141 57L131 69') +
-        P.arrow('M145 45C141 -4 59 -4 55 45L51 37M55 45L61 38'),
+        P.arrow('M150 45C143 -8 57 -8 50 45L44 34M50 45L60 37', true),
     },
   );
 const rock = (forward: boolean) =>
@@ -776,7 +779,9 @@ const chest = (out: boolean) =>
           [85, 55],
           [105, 49],
         ],
-    { propBack: P.band(out ? 'M43 42L144 40' : 'M43 42L105 49') + P.wall(43) },
+    { farLeg: [[97,80],[85,108],[72,135],[83,137]],
+      propFront: P.arrow('M115 29Q137 19 159 29l-7 -10M159 29l-12 2', true),
+      propBack: P.band(out ? 'M43 42L144 40' : 'M43 42L105 49') + P.wall(43) },
   );
 const extension = (up: boolean) =>
   side(
@@ -850,7 +855,9 @@ const twist = (right: boolean) =>
             [70, 49],
             [52, 38],
           ],
-      ...cue('M61 61Q100 84 139 61l-8 1M139 61l-4 7'),
+      head: [right ? 107 : 93, 22], shoulder: [right ? 104 : 96, 38], shoulderW: 9,
+      bunAngle: right ? -135 : -45,
+      propFront: P.arrow(right ? 'M54 60Q100 89 146 60l-12 0M146 60l-5 11' : 'M146 60Q100 89 54 60l12 0M54 60l5 11', true),
     },
   );
 export const EXERCISE_SVGS_A: Record<string, string> = {
@@ -878,8 +885,8 @@ export const EXERCISE_SVGS_A: Record<string, string> = {
   ),
   step_jacks: stacked(front(), front(raised, {}, jackLeg)),
   arm_circles: stacked(
-    front(wide),
-    front(raised, cue('M143 14C178 4 182 65 146 57L153 52M146 57L154 62')),
+    front([[111,38],[132,48],[150,57]], quarter),
+    front([[111,38],[132,28],[150,19]], { ...quarter, propFront: P.arrow('M158 13A24 24 0 1 1 144 55l2 11M144 55l12 1M42 13A24 24 0 1 0 56 55l-2 11M56 55l-12 1', true) }),
   ),
   band_pass_through: stacked(pass(false), pass(true)),
   wall_slide: stacked(slide(false), slide(true)),
@@ -889,7 +896,7 @@ export const EXERCISE_SVGS_A: Record<string, string> = {
   thread_the_needle: stacked(thread(true), thread(false)),
   open_book: stacked(book(false), book(true)),
   hip_circles: stacked(
-    front(hips),
+    front(hips, { ...quarter, hip: [92,80], nearLeg: [[97,80],[107,109],[112,138],[121,140]] }),
     front(
       hips,
       {
@@ -900,7 +907,7 @@ export const EXERCISE_SVGS_A: Record<string, string> = {
           [88, 138],
           [79, 140],
         ],
-        ...cue('M69 78C66 98 147 98 141 77L136 84'),
+        propFront: P.arrow('M70 76C47 101 161 103 146 76Q143 70 131 70l9 -6M131 70l8 7', true),
       },
       [
         [115, 80],
@@ -1050,9 +1057,9 @@ export const EXERCISE_SVGS_A: Record<string, string> = {
         [119, 48],
         [114, 41],
       ],
-      { propFront: P.band('M86 41H114') },
+      { ...quarter, propFront: P.band('M86 41H114') },
     ),
-    front(wide, { propFront: P.band('M45 38H155') }),
+    front(wide, { ...quarter, propFront: P.band('M45 38H155') + P.arrow('M81 55Q60 60 38 52l11 -4M38 52l6 10M119 55Q140 60 162 52l-11 -4M162 52l-6 10', true) }),
   ),
   band_lat_pulldown: stacked(pullDown(false, false), pullDown(true, false)),
   band_curl: stacked(curl(false, 'band'), curl(true, 'band')),

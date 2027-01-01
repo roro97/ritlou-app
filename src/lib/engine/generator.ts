@@ -1,16 +1,20 @@
 import { EXERCISES, EXERCISE_MAP } from '$lib/data/exercises';
-import { MEDITATION_SEGMENTS } from '$lib/data/meditation';
+import {
+	MEDITATION_ONE_MIN_CLOSINGS,
+	MEDITATION_OPENINGS,
+	MEDITATION_REFLECTIONS,
+	MEDITATION_SEGMENTS
+} from '$lib/data/meditation';
 import { YOGA_POSES, YOGA_POSE_MAP } from '$lib/data/yoga-poses';
 import type {
 	BodyPart,
 	CuratedWorkout,
+	DurationMinutes,
 	EquipmentId,
 	Exercise,
 	GeneratedSession,
 	GuidanceLevel,
 	IntensityLevel,
-	MeditationPhase,
-	MeditationSegment,
 	MeditationStyle,
 	ResetSettings,
 	SessionStep,
@@ -387,7 +391,7 @@ const INTENSITY_LABEL: Record<IntensityLevel, string> = {
 
 // ───────────────────────── Workout ─────────────────────────
 
-const BODY_PARTS: BodyPart[] = ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'];
+const BODY_PARTS: BodyPart[] = ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'];
 const GYM_UNLOCKS: EquipmentId[] = ['dumbbells', 'pullup_bar', 'band', 'mat'];
 
 const PACE: Record<
@@ -400,14 +404,21 @@ const PACE: Record<
 	4: { work: 1.2, rest: 0.6, roundRestSec: 30, circuitRestSec: 45 }
 };
 
-const CIRCUIT_PLAN: Record<ResetSettings['duration'], { circuits: number; rounds: number }> = {
+interface CircuitPlan {
+	circuits: number;
+	rounds: number;
+}
+
+const CIRCUIT_PLAN: Partial<Record<DurationMinutes, CircuitPlan>> = {
 	10: { circuits: 1, rounds: 1 },
 	15: { circuits: 1, rounds: 2 },
 	25: { circuits: 1, rounds: 3 },
 	45: { circuits: 2, rounds: 3 },
 	60: { circuits: 2, rounds: 3 },
+	// No longer offered, but sessions saved earlier may still ask for it.
 	90: { circuits: 3, rounds: 3 }
 };
+const DEFAULT_CIRCUIT_PLAN: CircuitPlan = { circuits: 1, rounds: 3 };
 
 const WARMUP_SHARE = 0.13;
 const COOLDOWN_SHARE = 0.12;
@@ -935,7 +946,7 @@ function generateWorkout(
 	const isStretch = (exercise: Exercise) => exercise.difficulty > intensity;
 
 	// Main and core first: warmup and cooldown are then matched to the muscles really used.
-	const plan = CIRCUIT_PLAN[duration];
+	const plan = CIRCUIT_PLAN[duration] ?? DEFAULT_CIRCUIT_PLAN;
 	const trainingSec = targetSec * (1 - WARMUP_SHARE - COOLDOWN_SHARE);
 	const circuitSec = trainingSec / plan.circuits - pace.circuitRestSec;
 	const roundSec = (circuitSec - (plan.rounds - 1) * pace.roundRestSec) / plan.rounds;
@@ -1103,6 +1114,154 @@ export function generateFromCuratedWorkout(
 
 	const rounds = circuit.rounds > 1 ? ` · ${circuit.rounds} rounds` : '';
 	return assemble(rounds, expandWorkout(blocks));
+}
+
+// ───────────────────────── Stretch ─────────────────────────
+
+const STRETCH_TRANSITION_SEC = 5;
+/** A stretch may come round once more when few others suit the request. */
+const MAX_STRETCH_VISITS = 2;
+/** Warmup moves slow enough to sit among held stretches when the cooldown pool runs short. */
+const GENTLE_MOBILITY = new Set(['cat_cow', 'open_book', 'standing_torso_twist', 'deep_squat_hold']);
+/** Where to go once the requested areas are well stretched. */
+const NEIGHBOURING_PARTS: Record<BodyPart, BodyPart[]> = {
+	shoulders: ['chest', 'back', 'arms'],
+	chest: ['shoulders', 'arms'],
+	back: ['shoulders', 'core', 'glutes'],
+	arms: ['shoulders', 'chest'],
+	core: ['back', 'glutes'],
+	glutes: ['legs', 'back'],
+	legs: ['glutes', 'back']
+};
+const NEIGHBOUR_WEIGHT = 0.35;
+
+/** Typical hold: short resets keep moving, longer sessions sink in. */
+function stretchHoldSeconds(minutes: number): number {
+	if (minutes <= 4) return 30;
+	return minutes <= 10 ? 40 : 62;
+}
+
+/**
+ * Held stretches for the chosen body parts. Every side counts as one hold; the number of
+ * holds follows from the duration, and the holds then share the time evenly.
+ */
+function generateStretch(
+	settings: ResetSettings,
+	recentWeights: Record<string, number>,
+	rng: Rng
+): GeneratedSession {
+	const { duration, intensity } = settings;
+	const targetSec = duration * 60;
+	const target = normalizeTarget(settings.bodyParts);
+	const widerTarget = partVector((part) =>
+		Math.max(
+			target[part],
+			...BODY_PARTS.filter((other) => NEIGHBOURING_PARTS[other].includes(part)).map(
+				(other) => NEIGHBOUR_WEIGHT * target[other]
+			)
+		)
+	);
+
+	const owned = unlockedEquipment(settings.equipment);
+	const pool = EXERCISES.filter(
+		(exercise) =>
+			(exercise.phase === 'cooldown' || GENTLE_MOBILITY.has(exercise.id)) &&
+			exercise.difficulty <= intensity &&
+			exercise.equipment.every((id) => owned.has(id))
+	);
+	const isRelevant = (exercise: Exercise) => bodyAffinity(exercise, target) >= RELEVANT_AFFINITY;
+	const holdsOf = (exercise: Exercise) => (exercise.bilateral ? 2 : 1);
+
+	const maxHolds = Math.round(
+		(targetSec + STRETCH_TRANSITION_SEC) / (stretchHoldSeconds(duration) + STRETCH_TRANSITION_SEC)
+	);
+	// Shorter sessions may end one hold early instead of squeezing in an unrelated stretch.
+	const minHolds = duration <= 10 ? maxHolds - 1 : maxHolds;
+
+	const selector = new Selector<Exercise>({
+		rng,
+		recentWeights,
+		isRelevant,
+		isStretch: () => false,
+		stretchQuota: 0
+	});
+	const visits = new Map<string, number>();
+	const visitsOf = (exercise: Exercise) => visits.get(exercise.id) ?? 0;
+	const usedGroups = new Set<string>();
+	const covered = partVector(() => 0);
+	const picks: { exercise: Exercise; visit: number }[] = [];
+	let holds = 0;
+
+	while (holds < maxHolds) {
+		const left = maxHolds - holds;
+		const open = pool.filter((e) => holdsOf(e) <= left && visitsOf(e) < MAX_STRETCH_VISITS);
+		const held = open.filter((e) => e.phase === 'cooldown');
+		const fresh = (e: Exercise) => visitsOf(e) === 0;
+		// Fresh stretches for the target, then a second pass over them, then their neighbours.
+		const relevantTiers = [
+			held.filter((e) => isRelevant(e) && fresh(e) && !usedGroups.has(e.equivalentGroup)),
+			held.filter((e) => isRelevant(e) && fresh(e)),
+			open.filter((e) => isRelevant(e) && fresh(e)),
+			held.filter(isRelevant)
+		];
+		const isNearby = (e: Exercise) => bodyAffinity(e, widerTarget) > 0;
+		const widerTiers = [
+			held.filter((e) => fresh(e) && isNearby(e)),
+			held.filter(fresh),
+			open.filter(fresh),
+			open
+		];
+		const tiers = holds >= minHolds ? relevantTiers : [...relevantTiers, ...widerTiers];
+		const candidates = tiers.find((tier) => tier.length > 0);
+		if (!candidates) break;
+
+		const choice = selector.sample(
+			candidates,
+			(e) =>
+				1.5 * bodyAffinity(e, widerTarget) +
+				coverageGain(e, widerTarget, covered) -
+				// One-sided stretches use up a short session twice as fast.
+				(duration <= 4 && e.bilateral ? 0.15 : 0)
+		);
+		picks.push({ exercise: choice, visit: visitsOf(choice) + 1 });
+		visits.set(choice.id, visitsOf(choice) + 1);
+		usedGroups.add(choice.equivalentGroup);
+		addWork(covered, choice, holdsOf(choice));
+		holds += holdsOf(choice);
+	}
+
+	// Standing first, then down to the floor once. Second visits come after all first ones.
+	const needsMat = (exercise: Exercise) => Number(exercise.equipment.includes('mat'));
+	picks.sort((a, b) => needsMat(a.exercise) - needsMat(b.exercise) || a.visit - b.visit);
+
+	// Start just under the even share, so fitting only ever has to add time.
+	const evenShare = (targetSec - (holds - 1) * STRETCH_TRANSITION_SEC) / Math.max(1, holds);
+	const startSec = Math.floor(evenShare / GRID_SEC) * GRID_SEC;
+	const block: Block<Exercise> = {
+		phase: 'cooldown',
+		entries: picks.map(({ exercise }) =>
+			createEntry(exercise, startSec, STRETCH_TRANSITION_SEC, { min: 1, max: 2 })
+		),
+		rounds: 1,
+		roundRestSec: 0,
+		exitRestSec: 0
+	};
+	fitBlocks([block], [block], targetSec);
+	// Paired sides can leave one grid step over; spend it on the move to the floor.
+	const spareSec = targetSec - blockTotal(block);
+	if (spareSec > 0 && block.entries.length > 1) {
+		const firstOnMat = picks.findIndex(({ exercise }) => needsMat(exercise) === 1);
+		block.entries[Math.max(0, firstOnMat - 1)].restSec += spareSec;
+	}
+
+	const label = describeTarget(settings.bodyParts);
+	return assembleSession(
+		settings,
+		`${label} Stretch`,
+		`${duration} min · ${visits.size} stretches · ${startSec}s holds`,
+		expandBlocks([block], ['left', 'right'], describeExercise),
+		rng
+	);
 }
 
 // ───────────────────────── Yoga ─────────────────────────
@@ -1629,14 +1788,14 @@ function generateYoga(
 
 // ───────────────────────── Meditation ─────────────────────────
 
-const MEDITATION_ARC: { phase: MeditationPhase; share: number }[] = [
-	{ phase: 'arrival', share: 0.07 },
-	{ phase: 'posture', share: 0.07 },
-	{ phase: 'settling', share: 0.12 },
-	{ phase: 'core', share: 0.42 },
-	{ phase: 'deepening', share: 0.24 },
-	{ phase: 'closing', share: 0.08 }
-];
+const OPENING_SEC = 60;
+const FINAL_MINUTE_SEC = 60;
+
+/** Minutes between interval bells, counted from the start of the sit. */
+function bellIntervalMinutes(duration: number): number {
+	if (duration <= 10) return 2;
+	return duration <= 20 ? 4 : 5;
+}
 
 const MEDITATION_LABEL: Record<MeditationStyle, string> = {
 	breath: 'Breath Awareness',
@@ -1651,45 +1810,42 @@ const GUIDANCE_LABEL: Record<GuidanceLevel, string> = {
 	silent: 'Silent'
 };
 
-/** Lets the opening bowl ring before the first words. */
-const FIRST_CUE_SEC = 3;
-const MIN_CUE_GAP_SEC = 10;
-/** Cautious estimate for a slow, calm voice. */
-const SPEECH_CHARS_PER_SEC = 11;
+type SpokenCue = NonNullable<SessionStep['spokenCues']>[number];
 
-const speechSeconds = (text: string) => Math.ceil(text.length / SPEECH_CHARS_PER_SEC);
-
-function guidanceCues(segment: MeditationSegment, guidance: GuidanceLevel) {
-	if (guidance === 'silent') return [];
-	return segment.cues
-		.filter((cue) => guidance === 'guided' || cue.minimalKeep)
-		.sort((a, b) => a.offsetRatio - b.offsetRatio);
+/** A random item for the style, favouring ones written for it and ones not heard lately. */
+function pickForStyle<T extends { id: string; styles: MeditationStyle[] }>(
+	items: T[],
+	style: MeditationStyle,
+	recentWeights: Record<string, number>,
+	rng: Rng
+): T {
+	const options = items.filter((item) => item.styles.includes(style));
+	const weights = options.map(
+		(item) => (1 - 0.9 * clamp(recentWeights[item.id] ?? 0, 0, 1)) / Math.sqrt(item.styles.length)
+	);
+	let roll = rng() * sum(weights);
+	return options.find((_, index) => (roll -= weights[index]) <= 0) ?? options[0];
 }
 
-/** Places cues at their ratios, then pushes them apart so no two lines overlap. */
-function scheduleCues(
-	cues: MeditationSegment['cues'],
-	durationSec: number
-): { offsetSec: number; text: string }[] {
-	const gapAfter = (text: string) => Math.max(MIN_CUE_GAP_SEC, speechSeconds(text) + 2);
-	const placed = cues.map((cue) => ({
-		offsetSec: Math.max(FIRST_CUE_SEC, Math.round(cue.offsetRatio * durationSec)),
-		text: cue.text
-	}));
-	for (let i = 1; i < placed.length; i++) {
-		const earliest = placed[i - 1].offsetSec + gapAfter(placed[i - 1].text);
-		placed[i].offsetSec = Math.max(placed[i].offsetSec, earliest);
-	}
-	// Pull back anything that would run past the end of the segment.
-	let latestEnd = durationSec;
-	for (let i = placed.length - 1; i >= 0; i--) {
-		const needed = i === placed.length - 1 ? speechSeconds(placed[i].text) : gapAfter(placed[i].text);
-		placed[i].offsetSec = Math.max(0, Math.min(placed[i].offsetSec, latestEnd - needed));
-		latestEnd = placed[i].offsetSec;
-	}
-	return placed;
+/** Distinct reflections, alternating between the style's own and the shared ones. */
+function drawReflections(style: MeditationStyle, count: number, rng: Rng): string[] {
+	const styleCount = Object.keys(MEDITATION_LABEL).length;
+	const own = MEDITATION_REFLECTIONS.filter(
+		({ styles }) => styles.includes(style) && styles.length < styleCount
+	);
+	const shared = MEDITATION_REFLECTIONS.filter(({ styles }) => styles.length === styleCount);
+	return Array.from({ length: Math.min(count, own.length + shared.length) }, (_, index) => {
+		const preferred = index % 2 === 0 ? own : shared;
+		const source = preferred.length > 0 ? preferred : index % 2 === 0 ? shared : own;
+		return source.splice(Math.floor(rng() * source.length), 1)[0].text;
+	});
 }
 
+/**
+ * One continuous sit: a short opening, an unbroken practice marked by soft interval bells,
+ * and a final minute that leads back out. Silent sits keep the bells and drop the words,
+ * so a bell cue may have empty `text`.
+ */
 function generateMeditation(
 	settings: ResetSettings,
 	recentWeights: Record<string, number>,
@@ -1697,65 +1853,87 @@ function generateMeditation(
 ): GeneratedSession {
 	const { meditationStyle: style, guidance, duration } = settings;
 	const targetSec = duration * 60;
-	const selector = new Selector<MeditationSegment>({
-		rng,
+	const isSilent = guidance === 'silent';
+
+	const opening = pickForStyle(MEDITATION_OPENINGS, style, recentWeights, rng);
+	const practice = pickForStyle(
+		MEDITATION_SEGMENTS.filter((segment) => segment.phase === 'core'),
+		style,
 		recentWeights,
-		isRelevant: (segment) => segment.styles.includes(style),
-		isStretch: () => false,
-		stretchQuota: 0
-	});
+		rng
+	);
+	const closing = pickForStyle(MEDITATION_ONE_MIN_CLOSINGS, style, recentWeights, rng);
 
-	const timeline = MEDITATION_ARC.flatMap(({ phase, share }) => {
-		const phaseSec = targetSec * share;
-		// Long sits get a second practice, then a second and quieter deepening.
-		const count =
-			(phase === 'core' && duration >= 45) || (phase === 'deepening' && duration >= 60) ? 2 : 1;
-		const segments = selector.fill({
-			pool: MEDITATION_SEGMENTS.filter((segment) => segment.phase === phase),
-			budgetSec: phaseSec,
-			minCount: count,
-			maxCount: count,
-			costOf: (segment) => segment.minDurationSec,
-			score: (segment) => 0.8 / segment.styles.length
-		});
-		// The quietest segment (fewest lines) goes last.
-		if (phase === 'deepening') segments.sort((a, b) => b.cues.length - a.cues.length);
-		return segments.map((segment) => {
-			const sec = toGrid(
-				clamp(phaseSec / segments.length, segment.minDurationSec, segment.maxDurationSec)
-			);
-			return {
-				segment,
-				sec,
-				idealSec: sec,
-				minSec: segment.minDurationSec,
-				maxSec: segment.maxDurationSec,
-				copies: 1
-			};
-		});
-	});
-	// If even the shortest versions overrun, shorten them all by the same proportion.
-	const shortest = sum(timeline.map((item) => item.minSec));
-	if (shortest > targetSec) {
-		for (const item of timeline) item.minSec *= targetSec / shortest;
+	const openingCues = isSilent
+		? []
+		: opening.cues.slice(0, guidance === 'minimal' ? 1 : undefined).map((cue) => ({ ...cue }));
+
+	// Bells follow the clock of the whole sit, e.g. at 2, 4, 6 and 8 minutes.
+	const intervalSec = bellIntervalMinutes(duration) * 60;
+	const bellTimes: number[] = [];
+	for (let at = intervalSec; at < targetSec - FINAL_MINUTE_SEC; at += intervalSec) {
+		bellTimes.push(at);
 	}
-	fitDurations(timeline, targetSec);
+	// Minimal sits speak at every other bell.
+	const speaksAt = (index: number) =>
+		guidance === 'guided' || (guidance === 'minimal' && index % 2 === 0);
+	const reflections = drawReflections(style, bellTimes.filter((_, i) => speaksAt(i)).length, rng);
+	const practiceCues = bellTimes.map(
+		(at, index): SpokenCue => ({
+			offsetSec: at - OPENING_SEC,
+			text: speaksAt(index) ? (reflections.shift() ?? '') : '',
+			bell: true
+		})
+	);
 
-	const steps = timeline.map(({ segment, sec }): StepDraft => {
-		const cues = guidanceCues(segment, guidance);
-		return {
-			sourceId: segment.id,
-			title: segment.title,
-			phase: segment.phase,
-			durationSec: sec,
-			restAfterSec: 0,
-			side: 'both',
-			svgId: segment.svgId,
-			description: segment.description,
-			cues: cues.map((cue) => cue.text),
-			spokenCues: scheduleCues(cues, sec)
-		};
+	const toStep = (
+		step: Pick<
+			StepDraft,
+			'sourceId' | 'title' | 'phase' | 'durationSec' | 'svgId' | 'description'
+		>,
+		spokenCues: SpokenCue[]
+	): StepDraft => ({
+		...step,
+		restAfterSec: 0,
+		side: 'both',
+		cues: spokenCues.map((cue) => cue.text).filter(Boolean),
+		spokenCues
 	});
+	const steps = [
+		toStep(
+			{
+				sourceId: opening.id,
+				title: 'Opening',
+				phase: 'arrival',
+				durationSec: OPENING_SEC,
+				svgId: 'med_posture',
+				description: 'Settle into your posture and take the first slow breaths.'
+			},
+			openingCues
+		),
+		toStep(
+			{
+				sourceId: practice.id,
+				title: 'Practice',
+				phase: 'core',
+				durationSec: targetSec - OPENING_SEC - FINAL_MINUTE_SEC,
+				svgId: practice.svgId,
+				description: practice.description
+			},
+			practiceCues
+		),
+		toStep(
+			{
+				sourceId: closing.id,
+				title: 'Final Minute',
+				phase: 'closing',
+				durationSec: FINAL_MINUTE_SEC,
+				svgId: 'med_closing',
+				description: 'A last quiet minute before the closing bowl.'
+			},
+			[{ offsetSec: 0, text: isSilent ? '' : closing.text, bell: true }]
+		)
+	];
 	return assembleSession(
 		settings,
 		MEDITATION_LABEL[style],
@@ -1769,6 +1947,160 @@ function generateMeditation(
 
 const randomSeed = () => Math.floor(Math.random() * 2 ** 32);
 
+// ───────────────────────── Optional personal rituals ─────────────────────────
+
+const PLANK_RITUAL_SEC: Record<IntensityLevel, number> = { 1: 45, 2: 60, 3: 90, 4: 120 };
+const BURPEE_RITUAL_SEC: Record<IntensityLevel, number> = { 1: 30, 2: 45, 3: 60, 4: 75 };
+const WALL_SIT_RITUAL_SEC: Record<IntensityLevel, number> = { 1: 45, 2: 60, 3: 90, 4: 120 };
+
+function makeExerciseRitualStep(
+	exerciseId: string,
+	durationSec: number,
+	phase: string,
+	side: 'left' | 'right' | 'both' = 'both',
+	restAfterSec = 10
+): SessionStep | null {
+	const ex = EXERCISE_MAP[exerciseId];
+	if (!ex) return null;
+	return {
+		id: `ritual_${exerciseId}_${side}_${durationSec}`,
+		sourceId: ex.id,
+		title: ex.name,
+		subtitle: 'Ritual',
+		phase,
+		durationSec,
+		restAfterSec,
+		side,
+		svgId: ex.svgId,
+		description: ex.description,
+		cues: ex.cues,
+		breathing: ex.breathing
+	};
+}
+
+function makeYogaRitualStep(poseId: string, durationSec: number): SessionStep | null {
+	const pose = YOGA_POSE_MAP[poseId];
+	if (!pose) return null;
+	return {
+		id: `ritual_${poseId}_${durationSec}`,
+		sourceId: pose.id,
+		title: pose.name,
+		subtitle: pose.sanskrit,
+		phase: pose.phase,
+		durationSec,
+		restAfterSec: 8,
+		side: 'both',
+		svgId: pose.svgId,
+		description: pose.description,
+		cues: pose.alignmentCues,
+		breathing: pose.breathing,
+		propNote: pose.propModification
+	};
+}
+
+function applyRituals(session: GeneratedSession, settings: ResetSettings): GeneratedSession {
+	const rituals = settings.rituals ?? [];
+	if (rituals.length === 0) return session;
+
+	const steps: SessionStep[] = session.steps.map((s) => ({
+		...s,
+		...(s.spokenCues ? { spokenCues: s.spokenCues.map((c) => ({ ...c })) } : {})
+	}));
+	const has = (r: ResetSettings['rituals'][number]) => rituals.includes(r);
+
+	if (settings.mode === 'workout') {
+		const finishers: SessionStep[] = [];
+		if (has('plank_finisher')) {
+			const s = makeExerciseRitualStep('forearm_plank', PLANK_RITUAL_SEC[settings.intensity], 'core');
+			if (s) finishers.push(s);
+		}
+		if (has('wall_sit_finisher')) {
+			const s = makeExerciseRitualStep('wall_sit', WALL_SIT_RITUAL_SEC[settings.intensity], 'main');
+			if (s) finishers.push(s);
+		}
+		if (has('burpee_finisher')) {
+			const s = makeExerciseRitualStep('burpee', BURPEE_RITUAL_SEC[settings.intensity], 'main');
+			if (s) finishers.push(s);
+		}
+		if (finishers.length > 0) {
+			const firstCooldownIdx = steps.findIndex((s) => s.phase === 'cooldown');
+			if (firstCooldownIdx >= 0) {
+				steps.splice(firstCooldownIdx, 0, ...finishers);
+			} else {
+				finishers[finishers.length - 1].restAfterSec = 0;
+				steps.push(...finishers);
+			}
+		}
+	} else if (settings.mode === 'yoga') {
+		if (has('end_inversion') && !steps.some((s) => s.phase === 'inversion')) {
+			const invSteps: SessionStep[] = [];
+			if (settings.intensity <= 1) {
+				const s = makeYogaRitualStep('viparita_karani', 90);
+				if (s) invSteps.push(s);
+			} else if (settings.intensity <= 3) {
+				const s1 = makeYogaRitualStep('sarvangasana', 90);
+				const s2 = makeYogaRitualStep('halasana', 45);
+				if (s1) invSteps.push(s1);
+				if (s2) invSteps.push(s2);
+			} else {
+				const s1 = makeYogaRitualStep('sirsasana', 90);
+				const s2 = makeYogaRitualStep('sarvangasana', 90);
+				if (s1) invSteps.push(s1);
+				if (s2) invSteps.push(s2);
+			}
+			if (invSteps.length > 0) {
+				const insertIdx = steps.findIndex((s) => s.phase === 'cooldown' || s.phase === 'savasana');
+				if (insertIdx >= 0) steps.splice(insertIdx, 0, ...invSteps);
+				else steps.push(...invSteps);
+			}
+		}
+		if (has('long_savasana')) {
+			const savasana = [...steps].reverse().find((s) => s.phase === 'savasana');
+			if (savasana) {
+				savasana.durationSec = Math.max(savasana.durationSec + 120, 240);
+			}
+		}
+	} else if (settings.mode === 'stretch') {
+		if (has('deep_pigeon') && !steps.some((s) => s.sourceId === 'pigeon_stretch')) {
+			const l = makeExerciseRitualStep('pigeon_stretch', 50, 'cooldown', 'left', 5);
+			const r = makeExerciseRitualStep('pigeon_stretch', 50, 'cooldown', 'right', 0);
+			if (steps.length > 0) steps[steps.length - 1].restAfterSec = 5;
+			if (l) steps.push(l);
+			if (r) steps.push(r);
+		}
+		if (has('spine_decompress') && !steps.some((s) => s.sourceId === 'supine_twist')) {
+			const l = makeExerciseRitualStep('supine_twist', 40, 'cooldown', 'left', 5);
+			const r = makeExerciseRitualStep('supine_twist', 40, 'cooldown', 'right', 0);
+			if (steps.length > 0) steps[steps.length - 1].restAfterSec = 5;
+			if (l) steps.push(l);
+			if (r) steps.push(r);
+		}
+	} else if (settings.mode === 'meditation') {
+		if (has('three_sighs') && steps[0]) {
+			steps[0].spokenCues = [
+				{
+					offsetSec: 2,
+					text: 'Take three slow double-inhales through the nose, and sigh out softly through the mouth.'
+				},
+				...(steps[0].spokenCues ?? []).map((c) => ({ ...c, offsetSec: Math.min(c.offsetSec + 12, steps[0].durationSec - 6) }))
+			];
+		}
+		if (has('gratitude_close') && steps.length > 0) {
+			const last = steps[steps.length - 1];
+			last.spokenCues = [
+				...(last.spokenCues ?? []),
+				{
+					offsetSec: 24,
+					text: 'Bring to mind one quiet thing you are grateful for today, and let it rest in your chest.'
+				}
+			];
+		}
+	}
+
+	const totalDurationSec = steps.reduce((sum, s) => sum + s.durationSec + s.restAfterSec, 0);
+	return { ...session, steps, totalDurationSec };
+}
+
 /**
  * Generates a session for `settings.mode`.
  *
@@ -1781,12 +2113,20 @@ export function generateSession(
 	seed: number = randomSeed()
 ): GeneratedSession {
 	const rng = createRng(seed);
+	let session: GeneratedSession;
 	switch (settings.mode) {
 		case 'workout':
-			return generateWorkout(settings, recentWeights, rng);
+			session = generateWorkout(settings, recentWeights, rng);
+			break;
+		case 'stretch':
+			session = generateStretch(settings, recentWeights, rng);
+			break;
 		case 'yoga':
-			return generateYoga(settings, recentWeights, rng);
+			session = generateYoga(settings, recentWeights, rng);
+			break;
 		case 'meditation':
-			return generateMeditation(settings, recentWeights, rng);
+			session = generateMeditation(settings, recentWeights, rng);
+			break;
 	}
+	return applyRituals(session, settings);
 }

@@ -215,6 +215,10 @@
 		--mode-ink: #a63c1b;
 		--mode-soft: rgba(223, 95, 58, 0.16);
 	}
+	.stretch {
+		--mode-ink: #1f5b68;
+		--mode-soft: rgba(43, 117, 133, 0.16);
+	}
 	.yoga {
 		--mode-ink: #1f6654;
 		--mode-soft: rgba(46, 133, 110, 0.16);

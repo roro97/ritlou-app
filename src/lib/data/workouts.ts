@@ -138,7 +138,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 2,
 		focus: 'Legs & Glutes',
 		equipment: ['none'],
-		bodyParts: ['legs'],
+		bodyParts: ['glutes', 'legs'],
 		description: 'A compact lower-body burn for any room with a wall.',
 		exerciseIds: [
 			'step_jacks',
@@ -241,7 +241,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 2,
 		focus: 'Glutes & Hips',
 		equipment: ['mat'],
-		bodyParts: ['core', 'legs'],
+		bodyParts: ['core', 'glutes', 'legs'],
 		description: 'Targeted hip work before a run or a long day of sitting.',
 		exerciseIds: [
 			'step_jacks',
@@ -303,7 +303,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 3,
 		focus: 'Posterior Chain Power',
 		equipment: ['dumbbells'],
-		bodyParts: ['legs'],
+		bodyParts: ['glutes', 'legs'],
 		description: 'Hinge power and single-leg control with one kettlebell or a pair of dumbbells.',
 		exerciseIds: [
 			'step_jacks',
@@ -572,7 +572,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 1,
 		focus: 'Hip Mobility',
 		equipment: ['mat'],
-		bodyParts: ['back', 'core', 'legs'],
+		bodyParts: ['back', 'core', 'glutes', 'legs'],
 		description: 'Unlock stiff hips with a mix of stretch and light strength.',
 		exerciseIds: [
 			'step_jacks',
@@ -664,7 +664,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 2,
 		focus: 'Legs & Balance',
 		equipment: ['mat'],
-		bodyParts: ['legs'],
+		bodyParts: ['glutes', 'legs'],
 		description: 'Single-leg strength that carries over to stairs, hikes and runs.',
 		exerciseIds: [
 			'step_jacks',
@@ -843,7 +843,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 3,
 		focus: 'Legs',
 		equipment: ['none'],
-		bodyParts: ['legs'],
+		bodyParts: ['glutes', 'legs'],
 		description: 'Hard bodyweight leg training with a chair and a wall.',
 		exerciseIds: [
 			'step_jacks',
@@ -1061,7 +1061,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 1,
 		focus: 'Core & Glutes',
 		equipment: ['mat'],
-		bodyParts: ['back', 'core', 'legs'],
+		bodyParts: ['back', 'core', 'glutes', 'legs'],
 		description: 'Learn to brace, breathe and move from a stable center.',
 		exerciseIds: [
 			'cat_cow',
@@ -1112,7 +1112,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 2,
 		focus: 'Full Body',
 		equipment: ['mat'],
-		bodyParts: ['chest', 'back', 'core', 'legs'],
+		bodyParts: ['chest', 'back', 'core', 'glutes', 'legs'],
 		description: 'A dependable home session with a little of everything.',
 		exerciseIds: [
 			'step_jacks',
@@ -1138,7 +1138,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 2,
 		focus: 'Legs & Glutes',
 		equipment: ['mat'],
-		bodyParts: ['legs'],
+		bodyParts: ['glutes', 'legs'],
 		description: 'Controlled reps for thighs, hips and calves.',
 		exerciseIds: [
 			'step_jacks',
@@ -1213,7 +1213,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 2,
 		focus: 'Legs & Glutes',
 		equipment: ['mat', 'dumbbells'],
-		bodyParts: ['core', 'legs'],
+		bodyParts: ['core', 'glutes', 'legs'],
 		description: 'Squat, hinge and lunge your way to stronger legs.',
 		exerciseIds: [
 			'step_jacks',
@@ -1264,7 +1264,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 2,
 		focus: 'Legs, Hips & Core',
 		equipment: ['mat'],
-		bodyParts: ['core', 'legs'],
+		bodyParts: ['core', 'glutes', 'legs'],
 		description: 'Single-leg balance and hip control to support your miles.',
 		exerciseIds: [
 			'step_jacks',
@@ -1392,7 +1392,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 3,
 		focus: 'Legs & Balance',
 		equipment: ['none'],
-		bodyParts: ['legs'],
+		bodyParts: ['glutes', 'legs'],
 		description: 'Fix side-to-side differences one leg at a time.',
 		exerciseIds: [
 			'step_jacks',
@@ -1417,7 +1417,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 3,
 		focus: 'Dumbbell Conditioning',
 		equipment: ['dumbbells'],
-		bodyParts: ['shoulders', 'back', 'core', 'legs'],
+		bodyParts: ['shoulders', 'back', 'core', 'glutes', 'legs'],
 		description: 'Flow between dumbbell lifts with short, purposeful rests.',
 		exerciseIds: [
 			'march_in_place',
@@ -1520,7 +1520,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 4,
 		focus: 'Power Endurance',
 		equipment: ['dumbbells'],
-		bodyParts: ['shoulders', 'back', 'core', 'legs'],
+		bodyParts: ['shoulders', 'back', 'core', 'glutes', 'legs'],
 		description: 'Heavy breathing, powerful hips and one seriously tough session.',
 		exerciseIds: [
 			'step_jacks',
@@ -1665,7 +1665,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 2,
 		focus: 'Full Body',
 		equipment: ['mat'],
-		bodyParts: ['shoulders', 'chest', 'back', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'back', 'core', 'glutes', 'legs'],
 		description: 'Well-rounded training on nothing more than a mat.',
 		exerciseIds: [
 			'step_jacks',
@@ -1696,7 +1696,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 2,
 		focus: 'Full Body Strength',
 		equipment: ['mat', 'dumbbells'],
-		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'],
 		description: 'A dependable dumbbell plan you can repeat every week.',
 		exerciseIds: [
 			'step_jacks',
@@ -1727,7 +1727,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 2,
 		focus: 'Glutes & Core',
 		equipment: ['mat'],
-		bodyParts: ['core', 'legs'],
+		bodyParts: ['core', 'glutes', 'legs'],
 		description: 'Patient hip and trunk work with plenty of time for quality.',
 		exerciseIds: [
 			'step_jacks',
@@ -1941,7 +1941,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 3,
 		focus: 'Legs & Glutes',
 		equipment: ['mat', 'dumbbells'],
-		bodyParts: ['core', 'legs'],
+		bodyParts: ['core', 'glutes', 'legs'],
 		description: 'A satisfying lower-body session with one pair of weights.',
 		exerciseIds: [
 			'step_jacks',
@@ -1999,7 +1999,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 3,
 		focus: 'Strength & Cardio',
 		equipment: ['dumbbells'],
-		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'],
 		description: 'Alternate dumbbell strength with fast bodyweight intervals.',
 		exerciseIds: [
 			'march_in_place',
@@ -2092,7 +2092,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 4,
 		focus: 'Full Body Conditioning',
 		equipment: ['mat'],
-		bodyParts: ['shoulders', 'chest', 'arms', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'arms', 'core', 'glutes', 'legs'],
 		description: 'A long and challenging test with no equipment excuses.',
 		exerciseIds: [
 			'step_jacks',
@@ -2223,7 +2223,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 2,
 		focus: 'Full Body',
 		equipment: ['mat'],
-		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'],
 		description: 'A generous full-body session with every movement pattern covered.',
 		exerciseIds: [
 			'step_jacks',
@@ -2258,7 +2258,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 2,
 		focus: 'Full Body Strength',
 		equipment: ['mat', 'dumbbells'],
-		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'],
 		description: 'Unrushed strength training for the entire body.',
 		exerciseIds: [
 			'step_jacks',
@@ -2292,7 +2292,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 2,
 		focus: 'Core, Glutes & Back',
 		equipment: ['mat'],
-		bodyParts: ['chest', 'back', 'core', 'legs'],
+		bodyParts: ['chest', 'back', 'core', 'glutes', 'legs'],
 		description: 'Precise floor work that values control over speed.',
 		exerciseIds: [
 			'cat_cow',
@@ -2327,7 +2327,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 3,
 		focus: 'Full Body Strength',
 		equipment: ['mat', 'dumbbells', 'pullup_bar'],
-		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'],
 		description: 'Pair upper and lower lifts to keep the session moving.',
 		exerciseIds: [
 			'march_in_place',
@@ -2425,7 +2425,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 3,
 		focus: 'Legs & Glutes',
 		equipment: ['mat', 'dumbbells', 'gym'],
-		bodyParts: ['core', 'legs'],
+		bodyParts: ['core', 'glutes', 'legs'],
 		description: 'A full lower-body day anchored by the barbell squat.',
 		exerciseIds: [
 			'step_jacks',
@@ -2491,7 +2491,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 		intensity: 4,
 		focus: 'Full Body Conditioning',
 		equipment: ['mat', 'dumbbells', 'pullup_bar'],
-		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'],
 		description: 'Strength, power and conditioning for athletes who want a challenge.',
 		exerciseIds: [
 			'step_jacks',
@@ -2554,7 +2554,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 	{
 		id: 'long_restore',
 		title: 'Long Restore',
-		duration: 90,
+		duration: 60,
 		intensity: 1,
 		focus: 'Recovery & Mobility',
 		equipment: ['mat'],
@@ -2595,11 +2595,11 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 	{
 		id: 'weekend_full_body',
 		title: 'Weekend Full Body',
-		duration: 90,
+		duration: 60,
 		intensity: 2,
 		focus: 'Full Body',
 		equipment: ['mat', 'dumbbells'],
-		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'],
 		description: 'A spacious weekend session mixing dumbbells and bodyweight.',
 		exerciseIds: [
 			'step_jacks',
@@ -2635,11 +2635,11 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 	{
 		id: 'bands_unbound',
 		title: 'Bands Unbound',
-		duration: 90,
+		duration: 60,
 		intensity: 2,
 		focus: 'Full Body Band',
 		equipment: ['mat', 'band'],
-		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'],
 		description: 'Every band movement you need in one complete session.',
 		exerciseIds: [
 			'band_pass_through',
@@ -2675,11 +2675,11 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 	{
 		id: 'classic_strength',
 		title: 'Classic Strength',
-		duration: 90,
+		duration: 60,
 		intensity: 3,
 		focus: 'Full Body Barbell',
 		equipment: ['mat', 'dumbbells', 'gym'],
-		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'],
 		description: 'The big three lifts with full rests and balanced accessories.',
 		exerciseIds: [
 			'march_in_place',
@@ -2712,11 +2712,11 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 	{
 		id: 'home_strength_marathon',
 		title: 'Home Strength Marathon',
-		duration: 90,
+		duration: 60,
 		intensity: 3,
 		focus: 'Full Body Strength',
 		equipment: ['mat', 'dumbbells', 'pullup_bar'],
-		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'],
 		description: 'High-volume strength for a well-equipped home corner.',
 		exerciseIds: [
 			'step_jacks',
@@ -2752,7 +2752,7 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 	{
 		id: 'upper_body_volume',
 		title: 'Upper Body Volume',
-		duration: 90,
+		duration: 60,
 		intensity: 3,
 		focus: 'Upper Body',
 		equipment: ['mat', 'dumbbells', 'pullup_bar', 'gym'],
@@ -2791,11 +2791,11 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 	{
 		id: 'endurance_fortress',
 		title: 'Endurance Fortress',
-		duration: 90,
+		duration: 60,
 		intensity: 4,
 		focus: 'Strength Endurance',
 		equipment: ['mat', 'dumbbells', 'pullup_bar', 'gym'],
-		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'],
 		description: 'A long mixed effort that rewards smart pacing.',
 		exerciseIds: [
 			'step_jacks',
@@ -2831,11 +2831,11 @@ export const CURATED_WORKOUTS: CuratedWorkout[] = [
 	{
 		id: 'bodyweight_odyssey',
 		title: 'Bodyweight Odyssey',
-		duration: 90,
+		duration: 60,
 		intensity: 4,
 		focus: 'Full Body Calisthenics',
 		equipment: ['mat', 'pullup_bar'],
-		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'legs'],
+		bodyParts: ['shoulders', 'chest', 'back', 'arms', 'core', 'glutes', 'legs'],
 		description: 'An epic bodyweight challenge from strict skills to hard conditioning.',
 		exerciseIds: [
 			'step_jacks',

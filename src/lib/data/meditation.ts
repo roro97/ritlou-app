@@ -1,4 +1,4 @@
-import type { MeditationSegment } from '../types';
+import type { MeditationSegment, MeditationStyle } from '../types';
 
 /**
  * Conventions
@@ -561,3 +561,332 @@ export const MEDITATION_SEGMENTS: MeditationSegment[] = [
 export const MEDITATION_SEGMENT_MAP: Record<string, MeditationSegment> = Object.fromEntries(
 	MEDITATION_SEGMENTS.map((segment) => [segment.id, segment])
 );
+
+// ───────────────────────── Continuous sits ─────────────────────────
+// Pools for a single unbroken sit: one opening, a few reflections with long silences
+// between them, and one closing cue a minute before the final bell.
+
+const ALL_STYLES: MeditationStyle[] = ['breath', 'body_scan', 'open_awareness', 'loving_kindness'];
+
+export interface MeditationOpening {
+	id: string;
+	styles: MeditationStyle[];
+	/** Timed from the start of the sit, with room for each breath to actually be taken. */
+	cues: { offsetSec: number; text: string }[];
+}
+
+export interface MeditationPrompt {
+	id: string;
+	styles: MeditationStyle[];
+	text: string;
+}
+
+/** Each opening settles the posture, takes two slow breaths, and is done within a minute. */
+export const MEDITATION_OPENINGS: MeditationOpening[] = [
+	{
+		id: 'opening_settle_in',
+		styles: ALL_STYLES,
+		cues: [
+			{ offsetSec: 4, text: 'Find a position that feels steady, and let the body settle into it.' },
+			{ offsetSec: 15, text: 'Let the eyes close, or rest them softly on the floor.' },
+			{ offsetSec: 25, text: 'Take a slow breath in, and a long, easy breath out.' },
+			{ offsetSec: 38, text: 'And once more. In, and all the way out.' },
+			{ offsetSec: 50, text: 'Now let the breathing go back to its own pace.' }
+		]
+	},
+	{
+		id: 'opening_held',
+		styles: ALL_STYLES,
+		cues: [
+			{ offsetSec: 4, text: 'Feel the weight of the body, and let the ground take it.' },
+			{ offsetSec: 15, text: 'Let the back be long, the shoulders loose, and the hands still.' },
+			{ offsetSec: 26, text: 'Breathe in slowly. And breathe out, without any hurry.' },
+			{ offsetSec: 39, text: 'One more like that, a little softer than the first.' },
+			{ offsetSec: 51, text: 'That is all the effort this needs.' }
+		]
+	},
+	{
+		id: 'opening_follow_breath',
+		styles: ['breath'],
+		cues: [
+			{ offsetSec: 4, text: 'Sit comfortably upright, with the belly soft and the hands at rest.' },
+			{ offsetSec: 16, text: 'Breathe in through the nose, slowly, and feel the ribs widen.' },
+			{ offsetSec: 27, text: 'Let it go, for as long as it takes.' },
+			{ offsetSec: 37, text: 'Again, a full breath in, and a slow breath out.' },
+			{ offsetSec: 50, text: 'From here, there is only the breath to keep company with.' }
+		]
+	},
+	{
+		id: 'opening_body_rests',
+		styles: ['body_scan'],
+		cues: [
+			{ offsetSec: 4, text: 'Sit or lie down, whichever lets the body be most at ease.' },
+			{ offsetSec: 15, text: 'Loosen the hands. Loosen the jaw.' },
+			{ offsetSec: 24, text: 'Take a slow breath in, and feel it reach the belly.' },
+			{ offsetSec: 36, text: 'And a second breath, letting the whole body grow heavier as it leaves.' },
+			{ offsetSec: 50, text: 'Stay with the simple feeling of being here.' }
+		]
+	},
+	{
+		id: 'opening_wide_room',
+		styles: ['open_awareness'],
+		cues: [
+			{ offsetSec: 4, text: 'Settle into a posture that is upright, and comfortable enough to forget.' },
+			{ offsetSec: 16, text: 'Take one slow breath in, and let it out gently.' },
+			{ offsetSec: 28, text: 'Take another, and as it leaves, notice the space around you.' },
+			{ offsetSec: 41, text: 'Sounds, air, the body sitting here. Let it all be included.' }
+		]
+	},
+	{
+		id: 'opening_kind_start',
+		styles: ['loving_kindness'],
+		cues: [
+			{ offsetSec: 4, text: 'Make yourself comfortable, the way you would for a guest.' },
+			{ offsetSec: 15, text: 'Let the chest be open and the shoulders rest.' },
+			{ offsetSec: 25, text: 'Breathe in slowly, and breathe out slowly.' },
+			{ offsetSec: 37, text: 'And again, letting the face soften as the breath leaves.' },
+			{ offsetSec: 50, text: 'You can be on your own side for a while.' }
+		]
+	}
+];
+
+/**
+ * Spoken every few minutes, with silence in between. Each stands alone and assumes nothing
+ * about what came before, so any order works. Every style has enough for a 40 minute sit.
+ */
+export const MEDITATION_REFLECTIONS: MeditationPrompt[] = [
+	// Shared
+	{
+		id: 'reflect_wander_return',
+		styles: ALL_STYLES,
+		text: 'If the mind has wandered, nothing has gone wrong. Noticing is the practice.'
+	},
+	{
+		id: 'reflect_wander_kindly',
+		styles: ALL_STYLES,
+		text: 'Wherever attention has been, let it come back without a word of blame.'
+	},
+	{
+		id: 'reflect_soften_face',
+		styles: ALL_STYLES,
+		text: 'Let the forehead smooth out, and the jaw hang a little loose.'
+	},
+	{
+		id: 'reflect_soften_shoulders',
+		styles: ALL_STYLES,
+		text: 'See if the shoulders have crept up. If they have, let them come down.'
+	},
+	{
+		id: 'reflect_soften_hands',
+		styles: ALL_STYLES,
+		text: 'Check the hands. If they are holding on to something, they can stop.'
+	},
+	{
+		id: 'reflect_stillness_body',
+		styles: ALL_STYLES,
+		text: 'Notice how still the body has become, and how much is quietly moving inside it.'
+	},
+	{
+		id: 'reflect_no_progress',
+		styles: ALL_STYLES,
+		text: 'There is nowhere to get to in this. Being here is the whole of it.'
+	},
+	{
+		id: 'reflect_restless',
+		styles: ALL_STYLES,
+		text: 'If you feel restless, let the restlessness be here too. It does not need an answer.'
+	},
+	{
+		id: 'reflect_sleepy',
+		styles: ALL_STYLES,
+		text: 'If you are growing drowsy, lift the spine a little, and let some light in.'
+	},
+	// Breath
+	{
+		id: 'reflect_breath_this_one',
+		styles: ['breath'],
+		text: 'Just this breath. It has never happened before.'
+	},
+	{
+		id: 'reflect_breath_whole_length',
+		styles: ['breath'],
+		text: 'See if you can stay with one breath for its whole length, from the first stir to the very end.'
+	},
+	{
+		id: 'reflect_breath_by_itself',
+		styles: ['breath', 'body_scan'],
+		text: 'The body knows how to breathe. You can simply keep it company.'
+	},
+	{
+		id: 'reflect_breath_belly',
+		styles: ['breath', 'body_scan'],
+		text: 'Feel the belly rise, and feel it fall. Nothing needs to be added.'
+	},
+	{
+		id: 'reflect_breath_long_out',
+		styles: ['breath'],
+		text: 'Let the next breath out be unhurried, and notice what softens along with it.'
+	},
+	{
+		id: 'reflect_breath_waves',
+		styles: ['breath'],
+		text: 'Each breath arrives like a small wave, and draws back on its own.'
+	},
+	{
+		id: 'reflect_breath_texture',
+		styles: ['breath'],
+		text: 'Is the breath smooth just now, or uneven? Either way, let it be as it is.'
+	},
+	{
+		id: 'reflect_breath_turning',
+		styles: ['breath'],
+		text: 'Notice the moment when the breath in has finished, and the breath out has not yet begun.'
+	},
+	// Body scan
+	{
+		id: 'reflect_body_feet',
+		styles: ['body_scan'],
+		text: 'Let attention sink down into the feet. Warm or cool, clear or faint, just feel what is there.'
+	},
+	{
+		id: 'reflect_body_legs',
+		styles: ['body_scan'],
+		text: 'Feel the length of the legs, and let them be as heavy as they like.'
+	},
+	{
+		id: 'reflect_body_back',
+		styles: ['body_scan'],
+		text: 'Sense the whole of the back, from the base of the spine up to the neck.'
+	},
+	{
+		id: 'reflect_body_chest',
+		styles: ['body_scan'],
+		text: 'Rest attention in the chest, and feel how each breath moves it from within.'
+	},
+	{
+		id: 'reflect_body_throat_face',
+		styles: ['body_scan'],
+		text: 'Feel the throat, the lips, and the skin around the eyes. Let them all be quiet.'
+	},
+	{
+		id: 'reflect_body_discomfort',
+		styles: ['body_scan'],
+		text: 'If some part of the body is uncomfortable, see if you can soften around it. And if you need to move, move slowly.'
+	},
+	{
+		id: 'reflect_body_whole',
+		styles: ['body_scan', 'open_awareness'],
+		text: 'Feel the whole body at once, from the inside, as one quiet presence.'
+	},
+	// Open awareness
+	{
+		id: 'reflect_open_sky',
+		styles: ['open_awareness'],
+		text: 'Thoughts pass through like weather. You do not have to go with them.'
+	},
+	{
+		id: 'reflect_open_sounds',
+		styles: ['open_awareness'],
+		text: 'Let sounds come to you, near and far, and fade when they fade.'
+	},
+	{
+		id: 'reflect_open_included',
+		styles: ['open_awareness'],
+		text: 'Whatever is here now is allowed to be here. Even this. Even that.'
+	},
+	{
+		id: 'reflect_open_gaps',
+		styles: ['open_awareness'],
+		text: 'Notice the quiet underneath the sounds, and the space between one thought and the next.'
+	},
+	{
+		id: 'reflect_open_unhurried',
+		styles: ['open_awareness'],
+		text: 'Let attention rest without choosing. Something will come, and something will go.'
+	},
+	{
+		id: 'reflect_open_mood',
+		styles: ['open_awareness', 'loving_kindness'],
+		text: 'There may be a mood in the background. Let it be felt, without needing a reason for it.'
+	},
+	{
+		id: 'reflect_open_rest_back',
+		styles: ['open_awareness'],
+		text: 'Lean back, inwardly, and let experience come to you.'
+	},
+	// Loving-kindness
+	{
+		id: 'reflect_metta_self',
+		styles: ['loving_kindness'],
+		text: 'Offer yourself a simple wish. May I be well. May I be at peace.'
+	},
+	{
+		id: 'reflect_metta_someone_dear',
+		styles: ['loving_kindness'],
+		text: 'Let someone dear to you come to mind. Wish them an easy day, and a good night of sleep.'
+	},
+	{
+		id: 'reflect_metta_stranger',
+		styles: ['loving_kindness'],
+		text: 'Think of someone you passed today without speaking. Wish them well, just as they are.'
+	},
+	{
+		id: 'reflect_metta_received',
+		styles: ['loving_kindness'],
+		text: 'Remember a small kindness someone once showed you. Let it be felt again.'
+	},
+	{
+		id: 'reflect_metta_hard_place',
+		styles: ['loving_kindness'],
+		text: 'If something in you is hurting, let there be a little warmth beside it. It does not have to be fixed.'
+	},
+	{
+		id: 'reflect_metta_slight',
+		styles: ['loving_kindness'],
+		text: 'If warmth is hard to find, that is all right. The wish is enough.'
+	},
+	{
+		id: 'reflect_metta_everyone',
+		styles: ['loving_kindness'],
+		text: 'Somewhere, many others are sitting quietly too. May all of them be at ease.'
+	}
+];
+
+/** Spoken with one minute left. Short, so most of that minute is still silence. */
+export const MEDITATION_ONE_MIN_CLOSINGS: MeditationPrompt[] = [
+	{
+		id: 'closing_min_one_minute',
+		styles: ALL_STYLES,
+		text: 'There is about a minute left. Let attention come gently back to the breath, and to the body resting here.'
+	},
+	{
+		id: 'closing_min_last_breaths',
+		styles: ALL_STYLES,
+		text: 'We are coming to the last minute. Feel the next few breaths, one after another, until the bell.'
+	},
+	{
+		id: 'closing_min_weight_again',
+		styles: ALL_STYLES,
+		text: 'In a minute, the bell will sound. Until then, feel the weight of the body, and the breath moving through it.'
+	},
+	{
+		id: 'closing_min_breath_home',
+		styles: ['breath'],
+		text: 'One minute remains. Come back to the breath once more, and stay with it until the bell.'
+	},
+	{
+		id: 'closing_min_body_gather',
+		styles: ['body_scan'],
+		text: 'A minute is left. Gather the whole body into awareness, from the feet to the crown, and feel it breathe.'
+	},
+	{
+		id: 'closing_min_open_narrow',
+		styles: ['open_awareness'],
+		text: 'About a minute remains. From all this space, let attention settle softly on the breath, and on the body sitting here.'
+	},
+	{
+		id: 'closing_min_kind_breath',
+		styles: ['loving_kindness'],
+		text: 'One last minute. Let the words fade, and feel the breath moving in the chest, with whatever warmth is there.'
+	}
+];

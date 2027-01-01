@@ -187,7 +187,8 @@ function press(out: boolean) {
 		out ? [127, 50, x, 42] : [123, 55, x, 47],
 		left,
 		out ? [112, 48, x, 42] : [79, 58, x, 47],
-		{ ...front, propBack: P.wall(23) + P.band('M23 46L' + x + ' ' + (out ? 42 : 47)) },
+		{ ...front, head: [104,22], bunAngle: -130, shoulderW: 9,
+			propFront: P.arrow('M120 32Q138 23 155 32l-7 -10M155 32l-12 2', true), propBack: P.wall(23) + P.band('M23 46L' + x + ' ' + (out ? 42 : 47)) },
 	);
 }
 function twist(d: number) {
@@ -255,7 +256,7 @@ export const EXERCISE_SVGS_B: Record<string, string> = {
 			[143, 75, 123, 77],
 			[79, 121, 56, 138, 46, 140],
 			[100, 82, 121, 77],
-			front,
+			{ ...front, bunAngle: -125, propFront: P.arrow('M69 44Q85 54 85 79l-8 -10M85 79l7 -10', true) },
 		),
 	),
 	curtsy_lunge: two(
@@ -264,23 +265,23 @@ export const EXERCISE_SVGS_B: Record<string, string> = {
 			[110, 46, 108, 62, 104, 104],
 			[125, 112, 116, 138, 127, 140],
 			[135, 77, 113, 80],
-			[113, 131, 141, 133, 148, 140],
+			[111, 130, 143, 128, 151, 135],
 			[82, 78, 103, 80],
-			front,
+			{ ...front, bunAngle: -125, propFront: P.arrow('M65 110Q74 139 105 134l-10 -6M105 134l-8 9', true) },
 		),
 	),
 	banded_lateral_walk: two(
-		...(([14, 33] as const).map((d) =>
+		...(([12, 39] as const).map((d) =>
 			pose(
-				[100, 34, 100, 50, 100, 92],
-				[116, 115, 100 + d, 138, 110 + d, 140],
+				[106, 34, 103, 50, 100, 92],
+				[106 + d / 2, 115, 100 + d, 138, 110 + d, 140],
 				[128, 63, 110, 72],
 				[84, 115, 86, 138, 76, 140],
 				[72, 63, 90, 72],
 				{
 					...front,
 					propFront:
-						P.band('M84 110 Q100 115 116 110 L116 105 Q100 109 84 105Z') + P.arrow('M132 97h22l-5 -4'),
+						P.band(`M80 110 Q100 115 ${110+d/2} 110 v-6 Q100 109 80 104Z`) + P.arrow('M134 100Q155 93 173 104l-7 -11M173 104l-12 2', true),
 				},
 			),
 		) as [string, string]),
@@ -459,6 +460,26 @@ export const EXERCISE_SVGS_B: Record<string, string> = {
 		undefined,
 		{ spineCtrl: [117, 91] },
 	),
+	neck_side_stretch: stacked(ready, pose([111,26,100,38,100,80], wide, [134,30,117,16,108,16], left, closed,
+		{ ...front, bunAngle:-54, propFront:P.arrow('M81 13Q94 5 104 10l-6 -1M104 10l-4 -6',true) })),
+	doorway_pec_stretch: pose([121,25,114,40,98,80], [123,105,128,138,139,140], [91,42,91,20,91,14],
+		[79,107,68,138,79,140], [134,51,140,72], {propBack:P.block(83,9,7,133), propFront:P.arrow('M128 34q17 1 26 14l-10 -3M154 48l-1 -10',true)}),
+	lat_side_stretch: pose([78,31,86,46,100,83], wide, [95,22,74,14,66,15], left, [68,65,67,86],
+		{...front,spineCtrl:[102,59],bunAngle:-122,propFront:P.arrow('M127 51Q130 21 106 13l6 9M106 13l11 -2',true)}),
+	wrist_forearm_stretch: pose([88,22,86,38,86,80], [94,110,99,138,110,140], [109,39,131,39,132,50],
+		[76,109,71,138,81,140], [105,56,127,51,133,48], {propFront:P.arrow('M142 31q12 14 -1 28l1 -10M141 59l10 -2',true)}),
+	seated_hamstring_stretch: pose([121,101,105,104,75,133], [106,136,137,138,139,127], [125,112,139,128],
+		[103,130,133,131,135,121], [124,101,135,120], {spineCtrl:[85,111],bunAngle:-66}),
+	butterfly_groin_stretch: pose([100,71,100,87,100,128], [135,123,108,138,101,135], [121,109,105,132],
+		[65,123,92,138,99,135], [79,109,95,132], {...front,propFront:P.arrow('M53 92v22l-6 -8M53 114l6 -8M147 92v22l-6 -8M147 114l6 -8',true)}),
+	lizard_hip_stretch: pose([146,91,131,94,92,112], [124,109,127,138,139,140], [145,115,147,139,156,140],
+		[63,125,34,134,26,140], [133,117,134,138,143,140], {bunAngle:-75}),
+	seated_glute_twist: pose([77,74,83,90,89,133], [108,105,123,137,133,140], [103,101,119,115],
+		[119,134,148,138,155,132], [66,112,61,138,52,140], {bunAngle:-47,propFront:P.arrow('M113 76Q140 65 105 56l8 -4M105 56l6 7',true)}),
+	lying_quad_stretch: pose([47,120,63,126,104,131], [134,125,113,101,104,99], [87,115,109,102],
+		[134,136,164,138,174,139], [43,138,39,119], {bunAngle:208}),
+	thread_needle_stretch: stacked(allFours, pose([139,131,123,130,88,107], kneel, [107,137,86,139,79,139],
+		[91,135,63,136,53,136], [146,135,168,138,176,139], {bunAngle:-62,propFront:P.arrow('M114 116Q92 130 70 119l10 -2M70 119l6 9',true)})),
 	calf_stretch: pose(
 		[133, 37, 125, 51, 103, 87],
 		[130, 109, 126, 138, 137, 140],

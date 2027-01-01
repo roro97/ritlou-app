@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS: ResetSettings = {
 		back: 2,
 		arms: 1,
 		core: 2,
+		glutes: 2,
 		legs: 2
 	},
 	equipment: ['none', 'mat'],
@@ -23,7 +24,9 @@ export const DEFAULT_SETTINGS: ResetSettings = {
 	meditationStyle: 'breath',
 	guidance: 'guided',
 	voiceEnabled: true,
-	soundEnabled: true
+	soundEnabled: true,
+	ambientEnabled: true,
+	rituals: []
 };
 
 export function loadSettings(): ResetSettings {

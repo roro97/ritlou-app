@@ -12,11 +12,12 @@
 		MeditationStyle,
 		ResetMode,
 		ResetSettings,
+		RitualId,
 		SessionStep,
 		YogaFocus,
 		YogaStyle
 	} from '$lib/types';
-	import { DURATION_OPTIONS } from '$lib/types';
+	import { MODE_DURATIONS } from '$lib/types';
 	import {
 		appendHistory,
 		clearHistory,
@@ -55,13 +56,63 @@
 
 	const modeOptions: { value: ResetMode; label: string }[] = [
 		{ value: 'workout', label: 'Workout' },
+		{ value: 'stretch', label: 'Stretch' },
 		{ value: 'yoga', label: 'Yoga' },
-		{ value: 'meditation', label: 'Meditation' }
+		{ value: 'meditation', label: 'Meditate' }
 	];
 
-	const durationOptions: { value: DurationMinutes; label: string }[] = DURATION_OPTIONS.map(
-		(m) => ({ value: m, label: `${m}` })
+	let durationOptions = $derived(
+		MODE_DURATIONS[settings.mode].map((m) => ({ value: m, label: `${m}` }))
 	);
+
+	function selectMode(nextMode: ResetMode) {
+		const valid = MODE_DURATIONS[nextMode];
+		const nextDuration = valid.includes(settings.duration)
+			? settings.duration
+			: valid.reduce((best, cur) =>
+					Math.abs(cur - settings.duration) < Math.abs(best - settings.duration) ? cur : best
+				);
+		settings = { ...settings, mode: nextMode, duration: nextDuration };
+	}
+
+	const PLANK_LABEL: Record<IntensityLevel, string> = {
+		1: '45s',
+		2: '1m',
+		3: '1:30',
+		4: '2m'
+	};
+
+	let modeRituals = $derived.by((): { id: RitualId; label: string }[] => {
+		switch (settings.mode) {
+			case 'workout':
+				return [
+					{ id: 'plank_finisher', label: `Plank · ${PLANK_LABEL[settings.intensity]}` },
+					{ id: 'wall_sit_finisher', label: 'Wall sit' },
+					{ id: 'burpee_finisher', label: 'Burpee finish' }
+				];
+			case 'stretch':
+				return [
+					{ id: 'deep_pigeon', label: 'Deep pigeon' },
+					{ id: 'spine_decompress', label: 'Spine twist' }
+				];
+			case 'yoga':
+				return [
+					{ id: 'end_inversion', label: 'End inversion' },
+					{ id: 'long_savasana', label: 'Long savasana' }
+				];
+			case 'meditation':
+				return [
+					{ id: 'three_sighs', label: '3 deep sighs' },
+					{ id: 'gratitude_close', label: 'Gratitude' }
+				];
+		}
+	});
+
+	function toggleRitual(id: RitualId) {
+		const current = settings.rituals ?? [];
+		const next = current.includes(id) ? current.filter((r) => r !== id) : [...current, id];
+		settings = { ...settings, rituals: next };
+	}
 
 	const workoutIntensityOptions: { value: IntensityLevel; label: string }[] = [
 		{ value: 1, label: 'Light' },
@@ -231,6 +282,20 @@
 		settings = plain;
 		startGeneratedSession(plain);
 	}
+
+	function handleStretchAfter(durationMin: DurationMinutes) {
+		unlockAudio();
+		const workedParts = activeSession?.settingsSnapshot.bodyParts ?? settings.bodyParts;
+		const stretchSettings: ResetSettings = {
+			...$state.snapshot(settings),
+			mode: 'stretch',
+			duration: durationMin,
+			bodyParts: $state.snapshot(workedParts)
+		};
+		const recent = getRecentSourceWeights('stretch');
+		activeSession = generateSession(stretchSettings, recent);
+		screen = 'player';
+	}
 </script>
 
 {#if screen === 'player' && activeSession}
@@ -238,9 +303,11 @@
 		session={activeSession}
 		voiceEnabled={settings.voiceEnabled}
 		soundEnabled={settings.soundEnabled}
+		ambientEnabled={settings.ambientEnabled}
 		ontoggleVoice={() => (settings = { ...settings, voiceEnabled: !settings.voiceEnabled })}
 		ontoggleSound={() => (settings = { ...settings, soundEnabled: !settings.soundEnabled })}
 		onfinish={handleSessionFinish}
+		onstretchAfter={handleStretchAfter}
 		onexit={() => {
 			activeSession = null;
 			screen = 'home';
@@ -281,9 +348,10 @@
 		<main class="stack">
 			<!-- 1. Type of Reset -->
 			<GlassSegmented
+				compact
 				options={modeOptions}
 				value={settings.mode}
-				onchange={(m) => (settings = { ...settings, mode: m })}
+				onchange={selectMode}
 			/>
 
 			<!-- 2. Duration (min) -->
@@ -313,6 +381,19 @@
 					label="Intensity"
 					compact
 					options={workoutIntensityOptions}
+					value={settings.intensity}
+					onchange={(i) => (settings = { ...settings, intensity: i })}
+				/>
+			{:else if settings.mode === 'stretch'}
+				<div class="panel">
+					<div class="section-label">Stretch Focus · Tap to cycle</div>
+					<BodyFigure weights={settings.bodyParts} onchange={handleBodyPartChange} />
+				</div>
+
+				<GlassSegmented
+					label="Depth"
+					compact
+					options={yogaIntensityOptions}
 					value={settings.intensity}
 					onchange={(i) => (settings = { ...settings, intensity: i })}
 				/>
@@ -366,7 +447,7 @@
 				<div class="voice-box">
 					<div class="section-label">Audio</div>
 					<GlassSurface padding="6px" radius="var(--radius-pill)">
-						<div class="voice-row">
+						<div class="voice-row three-col">
 							<GlassButton
 								variant="glass"
 								active={settings.voiceEnabled}
@@ -374,7 +455,7 @@
 								onclick={() =>
 									(settings = { ...settings, voiceEnabled: !settings.voiceEnabled })}
 							>
-								Voice · {settings.voiceEnabled ? 'On' : 'Off'}
+								Voice
 							</GlassButton>
 							<GlassButton
 								variant="glass"
@@ -383,12 +464,41 @@
 								onclick={() =>
 									(settings = { ...settings, soundEnabled: !settings.soundEnabled })}
 							>
-								Bells · {settings.soundEnabled ? 'On' : 'Off'}
+								Bells
+							</GlassButton>
+							<GlassButton
+								variant="glass"
+								active={settings.ambientEnabled}
+								class="audio-toggle"
+								onclick={() =>
+									(settings = { ...settings, ambientEnabled: !settings.ambientEnabled })}
+							>
+								Ambient
 							</GlassButton>
 						</div>
 					</GlassSurface>
 				</div>
 			{/if}
+
+			<!-- 4. Optional Personal Rituals (off by default) -->
+			<div class="rituals-box">
+				<div class="section-label">Rituals · Optional</div>
+				<div class="ritual-chips" role="group" aria-label="Optional rituals">
+					{#each modeRituals as r (r.id)}
+						<button
+							type="button"
+							class={['ritual-chip', (settings.rituals ?? []).includes(r.id) && 'active']}
+							aria-pressed={(settings.rituals ?? []).includes(r.id)}
+							onclick={() => toggleRitual(r.id)}
+						>
+							<span class="ritual-plus" aria-hidden="true"
+								>{(settings.rituals ?? []).includes(r.id) ? '✓' : '+'}</span
+							>
+							<span>{r.label}</span>
+						</button>
+					{/each}
+				</div>
+			</div>
 		</main>
 
 		<!-- Split 3/4 Start + 1/4 Visual Timeline Preview dock -->
@@ -502,9 +612,58 @@
 		grid-template-columns: 1fr 1fr;
 		gap: 6px;
 	}
+	.voice-row.three-col {
+		grid-template-columns: repeat(3, 1fr);
+	}
 	.voice-row :global(.audio-toggle) {
 		min-height: 44px;
-		font-size: 0.85rem;
+		font-size: 0.84rem;
+	}
+	.rituals-box {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	.ritual-chips {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 7px;
+	}
+	.ritual-chip {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		min-height: 36px;
+		padding: 0 13px;
+		border-radius: var(--radius-pill);
+		font-size: 0.8rem;
+		font-weight: 500;
+		color: var(--muted);
+		background: var(--glass-bg);
+		border: 1px solid var(--glass-border-subtle);
+		box-shadow: var(--glass-inset);
+		transition:
+			background var(--dur-fast) var(--ease-out),
+			border-color var(--dur-fast) var(--ease-out),
+			color var(--dur-fast) var(--ease-out),
+			transform var(--dur-fast) var(--ease-out);
+	}
+	.ritual-chip:active {
+		transform: scale(0.97);
+	}
+	.ritual-chip.active {
+		background: var(--glass-bg-strong);
+		border-color: var(--accent);
+		color: var(--accent-strong);
+		font-weight: 600;
+		box-shadow:
+			0 0 0 1px var(--accent),
+			var(--glass-inset);
+	}
+	.ritual-plus {
+		font-size: 0.82rem;
+		font-weight: 700;
+		line-height: 1;
 	}
 	.start-dock {
 		display: grid;
