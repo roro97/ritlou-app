@@ -5,7 +5,11 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 const config = {
 	preprocess: vitePreprocess(),
 	kit: {
-		adapter: adapter()
+		adapter: adapter(),
+		serviceWorker: {
+			// Precached on the first visit: never the voice library (13 MB).
+			files: (file) => !file.startsWith('audio/') && !file.includes('.DS_Store')
+		}
 	}
 };
 
