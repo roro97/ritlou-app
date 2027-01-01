@@ -30,7 +30,7 @@ export function getStepIllustration(svgId: string): { markup: string; viewBox: s
 			markup.includes('translate(22, 110)') ||
 			markup.includes('translate(26, 112)') ||
 			markup.includes('translate(36, 114)');
-		return { markup, viewBox: isStacked ? '0 0 200 220' : '0 0 200 160' };
+		return { markup, viewBox: isStacked ? '0 0 200 228' : '0 0 200 160' };
 	}
 	return { markup: FALLBACK_SVG, viewBox: '0 0 200 160' };
 }
