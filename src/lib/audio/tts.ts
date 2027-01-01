@@ -48,7 +48,7 @@ class ResetVoiceEngine {
 				if (token !== this.speechToken) return;
 				if (audioCtx.state !== 'running') await audioCtx.resume();
 				if (token !== this.speechToken) return;
-				this.playBuffer(buffer, audioCtx);
+				this.playBuffer(buffer, audioCtx, mode);
 				return;
 			} catch (err) {
 				if (token !== this.speechToken) return;
@@ -72,9 +72,13 @@ class ResetVoiceEngine {
 		return buffer;
 	}
 
-	private playBuffer(buffer: AudioBuffer, audioCtx: AudioContext): void {
+	private playBuffer(buffer: AudioBuffer, audioCtx: AudioContext, mode: ResetMode): void {
 		const source = audioCtx.createBufferSource();
 		source.buffer = buffer;
+		if (mode === 'meditation') {
+			// Gentle 7% slowdown: slightly unhurried and warmer with zero time-stretch artifacts
+			source.playbackRate.value = 0.93;
+		}
 		source.connect(audioCtx.destination);
 		source.onended = () => {
 			if (this.currentSource === source) this.currentSource = null;
