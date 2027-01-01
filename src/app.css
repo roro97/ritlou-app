@@ -1,0 +1,300 @@
+/*
+ * Theme contract: set `data-mode="workout|yoga|meditation"` on exactly one element
+ * (<html>, <body> or a page wrapper). `:has()` lifts it to the root so the fixed
+ * canvas tint follows, wherever the attribute lives.
+ *
+ * Depth has two levels only: recessed (--glass-track) and raised (--glass-shadow).
+ * Colour marks selection and the primary action, never elevation.
+ */
+
+/* Registered as a colour so the tint cross-fades between modes. */
+@property --tint {
+	syntax: '<color>';
+	inherits: true;
+	initial-value: rgba(214, 138, 84, 0.07);
+}
+
+:root {
+	/* Ink */
+	--fg: #19181c;
+	--muted: #66636d;
+	--subtle: rgba(24, 22, 26, 0.04);
+	--border: rgba(24, 22, 26, 0.12);
+	--border-light: rgba(24, 22, 26, 0.08);
+	--border-w: 1px;
+
+	/* Paper */
+	--bg: #f9f7f3;
+
+	/* Glass: white rim inside, ink hairline outside, soft contact shadow */
+	--glass-bg: rgba(255, 255, 255, 0.66);
+	--glass-bg-strong: rgba(255, 255, 255, 0.88);
+	--glass-border: rgba(255, 255, 255, 0.85);
+	--glass-border-subtle: rgba(24, 22, 26, 0.07);
+	--hairline: 0 0 0 1px var(--glass-border-subtle);
+	--glass-shadow:
+		var(--hairline), 0 1px 2px rgba(24, 22, 26, 0.05), 0 6px 20px rgba(24, 22, 26, 0.04);
+	--glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+	--glass-blur: blur(16px) saturate(140%);
+	--glass-track: rgba(24, 22, 26, 0.05);
+	--glass-thumb-shadow: var(--hairline), 0 1px 2px rgba(24, 22, 26, 0.08);
+
+	/* Shape */
+	--radius-card: 20px;
+	--radius-tile: 14px;
+	--radius-pill: 999px;
+	--radius: var(--radius-tile);
+
+	/* Motion */
+	--ease: cubic-bezier(0.22, 1, 0.36, 1);
+	--spring: var(--ease);
+	--dur-fast: 180ms;
+	--dur: 240ms;
+
+	/* Session phases */
+	--phase-warmup: #f0a04f;
+	--phase-main: #c94d29;
+	--phase-core: #c04a7c;
+	--phase-cooldown: #64a6cc;
+	--phase-centering: #e5b45f;
+	--phase-standing: #257a63;
+	--phase-peak-prep: #45a0a3;
+	--phase-peak: #dc5b73;
+	--phase-seated: #86a84f;
+	--phase-inversion: #5b52a8;
+	--phase-savasana: #aaa2c4;
+	--phase-arrival: #e5b45f;
+	--phase-posture: #dc956a;
+	--phase-settling: #7fb09f;
+	--phase-deepening: #5b52a8;
+	--phase-closing: #dfa0b2;
+
+	--font: 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+	--max-w: 440px;
+
+	transition: --tint var(--dur) var(--ease);
+}
+
+/* Terracotta */
+:root,
+[data-mode='workout'] {
+	--accent: #c94d29;
+	--accent-strong: #a93c1c;
+	--accent-soft: rgba(201, 77, 41, 0.1);
+	--accent-glow: transparent;
+	--fig-top: #e39a80;
+	--fig-shorts: #3b475c;
+	--fig-mat: #ebe4da;
+	--tint: rgba(214, 138, 84, 0.07);
+}
+
+/* Deep sage */
+:root:has([data-mode='yoga']),
+[data-mode='yoga'] {
+	--accent: #257a63;
+	--accent-strong: #1c6350;
+	--accent-soft: rgba(37, 122, 99, 0.1);
+	--accent-glow: transparent;
+	--fig-top: #9dbfc9;
+	--fig-shorts: #34657a;
+	--fig-mat: #e3e8e1;
+	--tint: rgba(168, 166, 104, 0.08);
+}
+
+/* Calm indigo */
+:root:has([data-mode='meditation']),
+[data-mode='meditation'] {
+	--accent: #5b52a8;
+	--accent-strong: #4a4291;
+	--accent-soft: rgba(91, 82, 168, 0.1);
+	--accent-glow: transparent;
+	--fig-top: #bfb8db;
+	--fig-shorts: #4c457d;
+	--fig-mat: #e8e4ea;
+	--tint: rgba(172, 138, 158, 0.08);
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+	-webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+	margin: 0;
+	padding: 0;
+	color: var(--fg);
+	font-family: var(--font);
+	font-size: 16px;
+	line-height: 1.4;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+	min-height: 100dvh;
+}
+
+html {
+	background: var(--bg);
+}
+
+/* A fixed layer: `background-attachment: fixed` is unreliable on iOS. */
+body::before {
+	content: '';
+	position: fixed;
+	inset: 0;
+	z-index: -1;
+	pointer-events: none;
+	background: radial-gradient(120% 44% at 50% 0%, var(--tint), transparent);
+}
+
+button {
+	font-family: inherit;
+	font-size: inherit;
+	color: inherit;
+	background: transparent;
+	border: none;
+	padding: 0;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+
+button:focus-visible {
+	outline: 2px solid var(--accent-strong);
+	outline-offset: 2px;
+}
+
+/* Segmented bar: recessed track, raised thumb */
+.seg-bar {
+	display: grid;
+	width: 100%;
+	padding: 3px;
+	border-radius: var(--radius-tile);
+	background: var(--glass-track);
+	box-shadow: inset 0 0 0 1px rgba(24, 22, 26, 0.03);
+}
+
+.seg-btn {
+	min-height: 44px;
+	padding: 6px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	text-align: center;
+	font-size: 0.875rem;
+	font-weight: 500;
+	letter-spacing: -0.01em;
+	color: var(--muted);
+	border-radius: calc(var(--radius-tile) - 3px);
+	transition:
+		background-color var(--dur-fast) var(--ease),
+		color var(--dur-fast) var(--ease),
+		box-shadow var(--dur-fast) var(--ease),
+		transform var(--dur-fast) var(--ease);
+	user-select: none;
+}
+
+.seg-btn.active {
+	background: #ffffff;
+	color: var(--accent-strong);
+	font-weight: 600;
+	box-shadow: var(--glass-thumb-shadow);
+}
+
+.seg-btn:active {
+	transform: scale(0.98);
+}
+
+.section-label {
+	font-size: 0.75rem;
+	font-weight: 500;
+	line-height: 1.3;
+	color: var(--muted);
+	margin: 0 0 6px 4px;
+}
+
+.primary-btn {
+	width: 100%;
+	min-height: 54px;
+	padding: 0 24px;
+	border-radius: var(--radius-pill);
+	background: var(--accent);
+	color: #ffffff;
+	font-size: 1.0625rem;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	box-shadow:
+		0 1px 2px rgba(24, 22, 26, 0.14),
+		inset 0 1px 0 rgba(255, 255, 255, 0.2);
+	transition:
+		background-color var(--dur-fast) var(--ease),
+		transform var(--dur-fast) var(--ease);
+}
+
+.primary-btn:active {
+	transform: scale(0.98);
+	background: var(--accent-strong);
+}
+
+.ghost-btn {
+	min-height: 44px;
+	padding: 0 16px;
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-pill);
+	background: var(--glass-bg);
+	color: var(--fg);
+	font-size: 0.875rem;
+	font-weight: 500;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	box-shadow: var(--glass-thumb-shadow);
+	transition:
+		background-color var(--dur-fast) var(--ease),
+		color var(--dur-fast) var(--ease),
+		transform var(--dur-fast) var(--ease);
+}
+
+.ghost-btn:active {
+	transform: scale(0.97);
+}
+
+.ghost-btn.active {
+	background: var(--accent-soft);
+	color: var(--accent-strong);
+}
+
+@media (hover: hover) {
+	.seg-btn:hover:not(.active) {
+		color: var(--fg);
+	}
+	.primary-btn:hover {
+		background: var(--accent-strong);
+	}
+	.ghost-btn:hover:not(.active) {
+		background: var(--glass-bg-strong);
+	}
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	:root {
+		--glass-bg: rgba(255, 255, 255, 0.94);
+		--glass-bg-strong: #ffffff;
+		--glass-border: var(--glass-border-subtle);
+		--glass-blur: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		transition-duration: 0.01ms !important;
+	}
+}
