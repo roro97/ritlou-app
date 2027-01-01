@@ -7,10 +7,13 @@
  * Colour marks selection and the primary action, never elevation.
  */
 
-/* Registered as a colour so the tint cross-fades between modes. */
-@property --tint {
+/*
+ * Registered as a colour so the tint cross-fades between modes. Not inherited, or every frame of the fade would
+ * restyle the whole page.
+ */
+@property --canvas-tint {
 	syntax: '<color>';
-	inherits: true;
+	inherits: false;
 	initial-value: rgba(214, 138, 84, 0.07);
 }
 
@@ -71,8 +74,6 @@
 
 	--font: 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
 	--max-w: 440px;
-
-	transition: --tint var(--dur) var(--ease);
 }
 
 /* Terracotta */
@@ -158,7 +159,9 @@ body::before {
 	inset: 0;
 	z-index: -1;
 	pointer-events: none;
-	background: radial-gradient(120% 44% at 50% 0%, var(--tint), transparent);
+	--canvas-tint: var(--tint);
+	background: radial-gradient(120% 44% at 50% 0%, var(--canvas-tint), transparent);
+	transition: --canvas-tint var(--dur) var(--ease);
 }
 
 button {
