@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import type {
 		BodyPart,
 		CompletedReset,
@@ -190,13 +190,41 @@
 		}
 	});
 
+	/** Runs the preview rebuild that is still waiting, if any. */
+	let flushPreview: (() => void) | undefined;
+
 	// Keep the timeline preview live-synced whenever open & settings or shuffle nonce changes
 	$effect(() => {
-		if (!showPreview) return;
+		if (!showPreview) {
+			previewSession = null;
+			return;
+		}
 		const cfg = $state.snapshot(settings);
 		void previewNonce;
-		const recent = getRecentSourceWeights(cfg.mode);
-		previewSession = generateSession(cfg, recent);
+		let frame = 0;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const cancel = () => {
+			cancelAnimationFrame(frame);
+			clearTimeout(timer);
+			flushPreview = undefined;
+		};
+		const build = () => {
+			cancel();
+			previewSession = generateSession(cfg, getRecentSourceWeights(cfg.mode));
+		};
+		// Nothing on screen yet: build now, so that it does not open empty.
+		if (!untrack(() => previewSession)) {
+			build();
+			return;
+		}
+		// Rebuilding is slow: let the tapped control paint first. A hidden tab gets no frames, hence the timeout.
+		flushPreview = build;
+		timer = setTimeout(build, 100);
+		frame = requestAnimationFrame(() => {
+			clearTimeout(timer);
+			timer = setTimeout(build);
+		});
+		return cancel;
 	});
 
 	function handleBodyPartChange(part: BodyPart, next: 0 | 1 | 2 | 3) {
@@ -248,6 +276,7 @@
 
 	function startGeneratedSession(overrideSettings?: ResetSettings) {
 		unlockAudio();
+		if (!overrideSettings) flushPreview?.();
 		if (!overrideSettings && showPreview && previewSession) {
 			activeSession = previewSession;
 			screen = 'player';
