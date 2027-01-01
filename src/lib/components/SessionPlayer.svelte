@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from 'svelte';
-	import type { CompletedReset, DurationMinutes, GeneratedSession } from '$lib/types';
+	import type { CompletedReset, DurationMinutes, GeneratedSession, SessionStep } from '$lib/types';
 	import { getStepIllustration } from '$lib/svgs';
 	import {
 		isAudioUnlocked,
@@ -50,6 +50,9 @@
 	let completedStepsCount = $state(0);
 	let audioNeedsUnlock = $state(false);
 	let firedCueIndices = new Set<number>();
+
+	/** Spoken phrases to load ahead of the current position. */
+	const PREFETCH_AHEAD = 3;
 
 	let wakeLock: { release: () => Promise<void> } | null = null;
 	let timerId: ReturnType<typeof setInterval> | null = null;
@@ -133,6 +136,7 @@
 		unlockAudio();
 		if (voiceEnabled) voiceEngine.stop();
 		ontoggleVoice?.();
+		prefetchVoice();
 	}
 
 	function handleToggleSound() {
@@ -167,6 +171,50 @@
 		}
 	}
 
+	function stepPhrase(step: SessionStep): string {
+		const side = step.side === 'left' ? ', left side' : step.side === 'right' ? ', right side' : '';
+		return `${step.title}${side}`;
+	}
+
+	function restPhrase(next: SessionStep): string {
+		return `Rest. Next: ${next.title}`;
+	}
+
+	/** The next phrases that will be spoken from the current position, in order. */
+	function upcomingPhrases(): string[] {
+		const phrases: string[] = [];
+		for (let i = stepIndex; i < session.steps.length && phrases.length < PREFETCH_AHEAD; i++) {
+			const step = session.steps[i];
+			const following = session.steps[i + 1];
+			const started = i === stepIndex && stage !== 'countdown';
+			if (session.mode === 'meditation') {
+				step.spokenCues?.forEach((cue, idx) => {
+					if (cue.text.trim() && !(started && firedCueIndices.has(idx))) phrases.push(cue.text);
+				});
+				continue;
+			}
+			if (!started) phrases.push(stepPhrase(step));
+			if (
+				session.mode === 'workout' &&
+				step.restAfterSec > 0 &&
+				following &&
+				!(started && stage === 'rest')
+			) {
+				phrases.push(restPhrase(following));
+			}
+		}
+		const ahead = phrases.slice(0, PREFETCH_AHEAD);
+		// Skipping a meditation step jumps past its remaining cues to the next step's first one.
+		const skipTo = nextStep?.spokenCues?.find((cue) => cue.text.trim());
+		if (skipTo && !ahead.includes(skipTo.text)) ahead.push(skipTo.text);
+		return ahead;
+	}
+
+	/** Loads the upcoming phrases, or cancels loading while the voice is off. */
+	function prefetchVoice() {
+		void voiceEngine.prefetch(voiceEnabled ? upcomingPhrases() : []);
+	}
+
 	function announceStepStart() {
 		const step = session.steps[stepIndex];
 		if (!step) return;
@@ -188,10 +236,9 @@
 			if (session.mode === 'meditation') {
 				checkMeditationCues(0);
 			} else {
-				const sideText =
-					step.side === 'left' ? ', left side' : step.side === 'right' ? ', right side' : '';
-				voiceEngine.speak(`${step.title}${sideText}`, session.mode);
+				voiceEngine.speak(stepPhrase(step), session.mode);
 			}
+			prefetchVoice();
 		}
 	}
 
@@ -206,6 +253,7 @@
 				}
 				if (voiceEnabled && cue.text.trim()) {
 					voiceEngine.speak(cue.text, session.mode);
+					prefetchVoice();
 				}
 			}
 		});
@@ -225,6 +273,7 @@
 	function finishSession() {
 		stage = 'done';
 		voiceEngine.stop();
+		void voiceEngine.prefetch([]);
 		stopAmbientDrone(5);
 		if (soundEnabled) {
 			playSingingBowl(4.4);
@@ -276,6 +325,7 @@
 		unlockAudio();
 		paused = !paused;
 		if (paused) voiceEngine.stop();
+		else prefetchVoice();
 	}
 
 	function tick() {
@@ -322,7 +372,8 @@
 				remainingSec = currentStep.restAfterSec;
 				if (soundEnabled) playRestCue();
 				if (voiceEnabled && nextStep && session.mode === 'workout') {
-					voiceEngine.speak(`Rest. Next: ${nextStep.title}`, 'workout');
+					voiceEngine.speak(restPhrase(nextStep), 'workout');
+					prefetchVoice();
 				}
 			} else {
 				enterStep(stepIndex + 1);
@@ -334,6 +385,7 @@
 
 	onMount(() => {
 		requestWakeLock();
+		prefetchVoice();
 		audioNeedsUnlock = (soundEnabled || voiceEnabled) && !isAudioUnlocked();
 		if (soundEnabled && session.mode !== 'meditation') {
 			playCountdownTick(false);
@@ -353,6 +405,7 @@
 	onDestroy(() => {
 		if (timerId) clearInterval(timerId);
 		voiceEngine.stop();
+		void voiceEngine.prefetch([]);
 		stopAmbientDrone(0.6);
 		releaseWakeLock();
 	});
