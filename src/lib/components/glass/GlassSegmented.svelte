@@ -22,6 +22,11 @@
 	let buttons = $state<HTMLButtonElement[]>([]);
 	let activeIndex = $derived(options.findIndex((o) => o.value === value));
 
+	// Callers replace the settings object, which reshuffles an open preview.
+	function select(next: T) {
+		if (next !== value) onchange(next);
+	}
+
 	function handleKeydown(e: KeyboardEvent, index: number) {
 		const last = options.length - 1;
 		let next: number;
@@ -32,7 +37,7 @@
 		else return;
 		e.preventDefault();
 		buttons[next]?.focus();
-		onchange(options[next].value);
+		select(options[next].value);
 	}
 </script>
 
@@ -58,7 +63,7 @@
 				role="radio"
 				aria-checked={i === activeIndex}
 				tabindex={i === Math.max(0, activeIndex) ? 0 : -1}
-				onclick={() => onchange(opt.value)}
+				onclick={() => select(opt.value)}
 				onkeydown={(e) => handleKeydown(e, i)}
 			>
 				<span>{opt.label}</span>
