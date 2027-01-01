@@ -40,6 +40,7 @@
 	import InfoModal from '$lib/components/InfoModal.svelte';
 	import HistoryView from '$lib/components/HistoryView.svelte';
 	import CatalogueModal from '$lib/components/CatalogueModal.svelte';
+	import MusicPicker from '$lib/components/MusicPicker.svelte';
 
 	type Screen = 'home' | 'player' | 'history' | 'catalogue';
 
@@ -499,6 +500,16 @@
 					{/each}
 				</div>
 			</div>
+
+			<!-- 5. Optional Spotify / Apple Music Playlists -->
+			<MusicPicker
+				mode={settings.mode}
+				onopenExternal={() => {
+					if (settings.mode === 'meditation' && settings.ambientEnabled) {
+						settings = { ...settings, ambientEnabled: false };
+					}
+				}}
+			/>
 		</main>
 
 		<!-- Split 3/4 Start + 1/4 Visual Timeline Preview dock -->
